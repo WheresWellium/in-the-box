@@ -1,0 +1,30 @@
+/**
+ * What the player is doing between ticks.
+ * The shell writes this. The shot model reads it. Neither owns the other's objects.
+ */
+
+export interface ShotActions {
+  /** Metres on the goal plane. Both null means the stick and keys are steering. */
+  aimX: number | null;
+  aimY: number | null;
+  /** -1, 0, or 1. Ignored while an absolute aim is set. */
+  nudgeX: number;
+  nudgeY: number;
+  powerHeld: boolean;
+  /** -1 full left, 1 full right, applied only while the hold is down. */
+  curveAxis: number;
+  /** Rising edge of the release. The shot model clears it. */
+  release: boolean;
+}
+
+export function createShotActions(): ShotActions {
+  return {
+    aimX: null,
+    aimY: null,
+    nudgeX: 0,
+    nudgeY: 0,
+    powerHeld: false,
+    curveAxis: 0,
+    release: false,
+  };
+}

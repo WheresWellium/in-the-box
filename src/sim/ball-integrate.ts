@@ -1,4 +1,15 @@
-import { detCos, detSin, detSqrt, PI, quantizeMetres, quantizeMicro, SIM_DT_SECONDS } from '@/core';
+import {
+  detCos,
+  detSin,
+  detSqrt,
+  idleDynamics,
+  PI,
+  quantizeMetres,
+  quantizeMicro,
+  SIM_DT_SECONDS,
+  type BallDynamics,
+  type StrikeCommand,
+} from '@/core';
 import type { TuningConfig } from '@/data';
 
 /**
@@ -8,49 +19,10 @@ import type { TuningConfig } from '@/data';
  * bend at the goal plane is curve × the tuned maximum (1.2 m at full curve).
  */
 
-export type BallPhase = 'idle' | 'in-flight' | 'dead';
-
-export type FrameHit = 'none' | 'post' | 'bar';
-
-export interface StrikeCommand {
-  speedMps: number;
-  targetX: number;
-  targetY: number;
-  curve: number;
-}
-
-export interface BallDynamics {
-  x: number;
-  y: number;
-  z: number;
-  vx: number;
-  vy: number;
-  vz: number;
-  yaw: number;
-  roll: number;
-  qx: number;
-  qy: number;
-  qz: number;
-  qw: number;
-  curve: number;
-  curveAccel: number;
-  state: BallPhase;
-  crossed: boolean;
-  crossingX: number;
-  crossingY: number;
-  arrivalSpeed: number;
-  startZ: number;
-  scored: boolean;
-  frameHit: FrameHit;
-  ticksAirborne: number;
-}
-
 const MAX_FLIGHT_TICKS = 360;
 
 export function createIdleBall(tuning: TuningConfig): BallDynamics {
-  const ball = emptyDynamics();
-  parkOnSpot(ball, tuning);
-  return ball;
+  return idleDynamics(tuning.shot.spotDistanceM, tuning.ball.radiusM);
 }
 
 export function planStrike(tuning: TuningConfig, command: StrikeCommand): BallDynamics {
@@ -241,33 +213,6 @@ function seed(
   return ball;
 }
 
-function parkOnSpot(ball: BallDynamics, tuning: TuningConfig): void {
-  ball.x = 0;
-  ball.y = tuning.ball.radiusM;
-  ball.z = tuning.shot.spotDistanceM;
-  ball.vx = 0;
-  ball.vy = 0;
-  ball.vz = 0;
-  ball.yaw = 0;
-  ball.roll = 0;
-  ball.qx = 0;
-  ball.qy = 0;
-  ball.qz = 0;
-  ball.qw = 1;
-  ball.curve = 0;
-  ball.curveAccel = 0;
-  ball.state = 'idle';
-  ball.crossed = false;
-  ball.crossingX = 0;
-  ball.crossingY = 0;
-  ball.arrivalSpeed = 0;
-  ball.scored = false;
-  ball.frameHit = 'none';
-  ball.ticksAirborne = 0;
-  ball.startZ = ball.z;
-  quantizeDynamics(ball);
-}
-
 function writeSpin(ball: BallDynamics): void {
   const yawHalf = ball.yaw * 0.5;
   const rollHalf = ball.roll * 0.5;
@@ -313,32 +258,4 @@ function clamp01(value: number): number {
     return 1;
   }
   return value;
-}
-
-function emptyDynamics(): BallDynamics {
-  return {
-    x: 0,
-    y: 0,
-    z: 0,
-    vx: 0,
-    vy: 0,
-    vz: 0,
-    yaw: 0,
-    roll: 0,
-    qx: 0,
-    qy: 0,
-    qz: 0,
-    qw: 1,
-    curve: 0,
-    curveAccel: 0,
-    state: 'idle',
-    crossed: false,
-    crossingX: 0,
-    crossingY: 0,
-    arrivalSpeed: 0,
-    startZ: 0,
-    scored: false,
-    frameHit: 'none',
-    ticksAirborne: 0,
-  };
 }

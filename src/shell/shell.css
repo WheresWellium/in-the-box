@@ -21,6 +21,7 @@ body {
   width: 100%;
   height: 100%;
   display: block;
+  touch-action: none;
 }
 
 #shell {
@@ -41,44 +42,225 @@ body {
   border: 0;
 }
 
-#strike {
-  pointer-events: auto;
+#meters {
   position: absolute;
   left: 50%;
-  bottom: 28px;
+  bottom: 18px;
   transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 22px;
-  max-width: calc(100% - 32px);
+  width: min(520px, calc(100% - 28px));
+  display: grid;
+  justify-items: center;
+  gap: 6px;
 }
 
-#strike-line {
+#meters[hidden] {
+  display: none;
+}
+
+.meters-timer {
+  position: fixed;
+  top: 18px;
+  left: 50%;
   margin: 0;
+  transform: translateX(-50%);
+  font-size: clamp(64px, 10vw, 104px);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 0.82;
+  color: #f2c14e;
+  text-shadow: 0 2px 0 rgb(0 0 0 / 40%);
+}
+
+.meters-timer[hidden] {
+  display: none;
+}
+
+.meters-timer[data-kind='run-up'] {
+  position: static;
+  transform: none;
+  font-size: 18px;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
   color: #f4efe4;
+}
+
+.meters-status {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+.meters-status[hidden] {
+  display: none;
+}
+
+.meters-status[data-grade='perfect'] {
+  color: #f2c14e;
+}
+
+.meters-status[data-grade='good'] {
+  color: #f4efe4;
+}
+
+.meters-status[data-grade='poor'] {
+  color: #e15a4a;
+}
+
+.meters-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 88px;
+  gap: 16px;
+  align-items: end;
+  width: 100%;
+}
+
+.power-well {
+  position: relative;
+  width: 16px;
+  height: 64px;
+  margin-inline: auto;
+  border: 1px solid rgb(244 239 228 / 55%);
+  background: rgb(8 16 28 / 28%);
+  overflow: hidden;
+}
+
+.power-fill {
+  position: absolute;
+  inset: 0;
+  background: #f2c14e;
+  transform-origin: center bottom;
+  transform: scaleY(0);
+}
+
+.power-danger {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: #e15a4a;
+}
+
+.timing-track,
+.curve-track {
+  position: relative;
+  height: 28px;
+}
+
+.timing-track {
+  border-bottom: 1px solid rgb(244 239 228 / 75%);
+}
+
+.timing-good,
+.timing-perfect,
+.timing-centre,
+.timing-marker,
+.curve-dot {
+  position: absolute;
+}
+
+.timing-good {
+  top: 8px;
+  height: 12px;
+  background: rgb(244 239 228 / 16%);
+}
+
+.timing-perfect {
+  top: 6px;
+  height: 16px;
+  background: rgb(242 193 78 / 78%);
+}
+
+.timing-centre {
+  left: 50%;
+  top: 0;
+  width: 1px;
+  height: 24px;
+  background: rgb(255 246 216 / 90%);
+}
+
+.timing-marker {
+  top: -2px;
+  width: 2px;
+  height: 28px;
+  background: #f4efe4;
+  box-shadow: 0 0 0 1px rgb(14 26 43 / 45%);
+  transform: translateX(-1px);
+}
+
+.curve-track {
+  border-bottom: 1px solid rgb(244 239 228 / 75%);
+}
+
+.curve-dot {
+  top: 8px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 50%;
+  background: #f2c14e;
+}
+
+.meters-label {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-align: center;
+  text-transform: uppercase;
+  color: rgb(244 239 228 / 70%);
+}
+
+.meters-hint {
+  margin: 2px 0 0;
+  min-height: 1.2em;
   font-size: 18px;
   line-height: 1.2;
+  text-align: center;
   text-shadow: 0 1px 2px rgb(0 0 0 / 55%);
 }
 
-#strike-button {
-  border: 0;
-  background: #f2c14e;
-  color: #1a1206;
-  font: inherit;
-  font-size: 22px;
-  line-height: 1;
-  padding: 14px 22px;
-  cursor: pointer;
+.meters-help {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  text-align: center;
+  color: rgb(244 239 228 / 62%);
 }
 
-#strike-button:focus {
-  outline: none;
+.meters-help[hidden] {
+  display: none;
 }
 
-#strike-button:focus-visible {
-  outline: 2px solid #f4efe4;
-  outline-offset: 3px;
+#opponent {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #f2c14e;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 55%);
+}
+
+#opponent[hidden] {
+  display: none;
+}
+
+#tally {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  color: #f4efe4;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 55%);
+}
+
+#tally[hidden] {
+  display: none;
 }
 
 #readout {

@@ -36,7 +36,7 @@ export function fingerprintOf(input: FingerprintInput): string {
   for (const value of extras) {
     hash = mix(hash, BigInt(value));
   }
-  return `v2-${hash.toString(16).padStart(16, '0')}`;
+  return `v3-${hash.toString(16).padStart(16, '0')}`;
 }
 
 export function chainFingerprints(previousChain: bigint, fingerprint: string): bigint {

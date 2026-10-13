@@ -1,26 +1,32 @@
-import { detSqrt, quantizeMetres, SIM_DT_SECONDS, type System } from '@/core';
+import {
+  detSqrt,
+  quantizeMetres,
+  SIM_DT_SECONDS,
+  type BallDynamics,
+  type KeeperRecord,
+  type System,
+} from '@/core';
 import type { TuningConfig } from '@/data';
 
-import type { BallDynamics } from './ball-integrate';
-import type { BallFlightSystem } from './ball-flight';
-import { isWholeBallGoal, reflectFrame, sweepFrame } from './goal-sweep';
+import { isWholeBallGoal, reflectFrame, sweepFrame, type FrameContact } from './goal-sweep';
+import { sweepMovingSphere, type SphereHit } from './keeper-sweep';
 
 /**
  * Posts, bar, goal line, net, ground, and out of play (TDD B.4).
  * The test is the whole segment the ball travelled this tick, so a 30 m/s
  * shot cannot step through a post.
  */
-export function createGoalCollisionSystem(tuning: TuningConfig, flight: BallFlightSystem): System {
+export function createGoalCollisionSystem(tuning: TuningConfig): System {
   return {
     name: 'goal-collision',
     order: 6,
     update(context): void {
-      const ball = flight.dynamics();
+      const ball = context.ball;
       if (ball.state !== 'in-flight') {
         return;
       }
-      const segment = flight.segment();
-      const hit = sweepFrame(
+      const segment = ball.segment();
+      const frame = sweepFrame(
         segment.x0,
         segment.y0,
         segment.z0,
@@ -29,14 +35,40 @@ export function createGoalCollisionSystem(tuning: TuningConfig, flight: BallFlig
         segment.z1,
         tuning,
       );
-      if (hit && (hit.part === 'post' || hit.part === 'bar')) {
-        const impact = detSqrt(ball.vx * ball.vx + ball.vy * ball.vy + ball.vz * ball.vz);
-        reflectFrame(ball, hit, tuning, context.rng);
-        context.events.publish({
-          type: 'BallHitFrame',
-          part: hit.part,
-          impactSpeedMps: quantizeMetres(impact),
-        });
+      const glove = context.keeper.collides
+        ? sweepKeeper(
+            segment.x0,
+            segment.y0,
+            segment.z0,
+            segment.x1,
+            segment.y1,
+            segment.z1,
+            context.keeper,
+            tuning.ball.radiusM,
+          )
+        : null;
+      const contact = earlier(frame, glove);
+      switch (contact) {
+        case 'frame':
+          if (frame && (frame.part === 'post' || frame.part === 'bar')) {
+            const impact = detSqrt(ball.vx * ball.vx + ball.vy * ball.vy + ball.vz * ball.vz);
+            reflectFrame(ball, frame, tuning, context.rng);
+            context.events.publish({
+              type: 'BallHitFrame',
+              part: frame.part,
+              impactSpeedMps: quantizeMetres(impact),
+            });
+          }
+          break;
+        case 'keeper':
+          if (glove) {
+            meetKeeper(ball, glove, tuning, context.keeper);
+          }
+          break;
+        case 'none':
+          break;
+        default:
+          return assertContact(contact);
       }
 
       if (isWholeBallGoal(ball.x, ball.y, ball.z, tuning)) {
@@ -51,13 +83,131 @@ export function createGoalCollisionSystem(tuning: TuningConfig, flight: BallFlig
       ball.vx = quantizeMetres(ball.vx);
       ball.vy = quantizeMetres(ball.vy);
       ball.vz = quantizeMetres(ball.vz);
-      flight.rewriteLastSample();
+      ball.rewriteLastSample();
       const pose = context.store.transform(context.store.idOf('ball'));
       pose.x = ball.x;
       pose.y = ball.y;
       pose.z = ball.z;
     },
   };
+}
+
+function sweepKeeper(
+  x0: number,
+  y0: number,
+  z0: number,
+  x1: number,
+  y1: number,
+  z1: number,
+  keeper: KeeperRecord,
+  ballRadius: number,
+): SphereHit | null {
+  const gloveRadius = keeper.gloveRadius + ballRadius;
+  const bodyRadius = keeper.bodyRadius + ballRadius;
+  const left = sweepMovingSphere(
+    x0,
+    y0,
+    z0,
+    x1,
+    y1,
+    z1,
+    keeper.leftX0,
+    keeper.leftY0,
+    keeper.leftZ0,
+    keeper.leftX1,
+    keeper.leftY1,
+    keeper.leftZ1,
+    gloveRadius,
+  );
+  const right = sweepMovingSphere(
+    x0,
+    y0,
+    z0,
+    x1,
+    y1,
+    z1,
+    keeper.rightX0,
+    keeper.rightY0,
+    keeper.rightZ0,
+    keeper.rightX1,
+    keeper.rightY1,
+    keeper.rightZ1,
+    gloveRadius,
+  );
+  const body = sweepMovingSphere(
+    x0,
+    y0,
+    z0,
+    x1,
+    y1,
+    z1,
+    keeper.bodyX,
+    keeper.bodyY,
+    keeper.bodyZ,
+    keeper.bodyX,
+    keeper.bodyY,
+    keeper.bodyZ,
+    bodyRadius,
+  );
+  return earliestHit(left, earliestHit(right, body));
+}
+
+function earlier(frame: FrameContact | null, glove: SphereHit | null): 'frame' | 'keeper' | 'none' {
+  if (frame && glove) {
+    return glove.t < frame.t ? 'keeper' : 'frame';
+  }
+  if (frame) {
+    return 'frame';
+  }
+  if (glove) {
+    return 'keeper';
+  }
+  return 'none';
+}
+
+function earliestHit(left: SphereHit | null, right: SphereHit | null): SphereHit | null {
+  if (left && right) {
+    return left.t <= right.t ? left : right;
+  }
+  return left ?? right;
+}
+
+function meetKeeper(
+  ball: BallDynamics,
+  hit: SphereHit,
+  tuning: TuningConfig,
+  keeper: KeeperRecord,
+): void {
+  const speed = detSqrt(ball.vx * ball.vx + ball.vy * ball.vy + ball.vz * ball.vz);
+  const dx = hit.x - keeper.bodyX;
+  const dy = hit.y - keeper.bodyY;
+  const dz = hit.z - keeper.bodyZ;
+  const fromBody = detSqrt(dx * dx + dy * dy + dz * dz);
+  const caught =
+    speed < tuning.keeper.catchMaxSpeedMps && fromBody <= tuning.keeper.catchBodyRadiusM;
+  keeper.touched = true;
+  keeper.caught = caught;
+  if (caught) {
+    ball.vx = 0;
+    ball.vy = 0;
+    ball.vz = 0;
+    ball.state = 'dead';
+  } else {
+    const kept = speed * tuning.keeper.parrySpeedKept;
+    ball.vx = hit.nx * kept;
+    ball.vy = hit.ny * kept;
+    ball.vz = hit.nz * kept;
+  }
+  ball.x = hit.x + hit.nx * 0.002;
+  ball.y = hit.y + hit.ny * 0.002;
+  ball.z = hit.z + hit.nz * 0.002;
+  if (ball.z >= 0) {
+    ball.crossed = false;
+  }
+}
+
+function assertContact(contact: never): never {
+  throw new Error(`Unknown contact ${String(contact)}`);
 }
 
 function brakeInNet(ball: BallDynamics, tuning: TuningConfig): void {

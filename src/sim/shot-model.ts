@@ -1,0 +1,300 @@
+import {
+  assertNever,
+  createShotActions,
+  quantizeMetres,
+  quantizeMicro,
+  SIM_HZ,
+  type ShotActions,
+  type ShotInput,
+  type System,
+  type TickContext,
+  type TimingGrade,
+} from '@/core';
+import { launchSpeedForPower, type TuningConfig } from '@/data';
+
+import {
+  gradeForOffset,
+  markerOffsetMs,
+  overPowerRiseM,
+  ticksForSeconds,
+  wobbleOffset,
+  wobbleRadiusM,
+} from './shot-grade';
+
+export type ShotPhase = 'aiming' | 'run-up' | 'struck';
+
+/** What the picture and the meters may read. No setters. */
+export interface ShotView {
+  readonly phase: ShotPhase;
+  readonly aimX: number;
+  readonly aimY: number;
+  readonly previewX: number;
+  readonly previewY: number;
+  readonly power: number;
+  readonly curve: number;
+  readonly markerOffsetMs: number;
+  readonly timingGrade: TimingGrade | null;
+  readonly autoShot: boolean;
+  readonly confirmTick: number | null;
+  readonly contactTick: number | null;
+  readonly timerRemainingS: number;
+  readonly runUpProgress: number;
+  readonly input: ShotInput | null;
+}
+
+/** Contact is known as soon as the shot locks. The keeper reads this and nothing else. */
+export interface ShotClock {
+  contactTick(): number | null;
+}
+
+export interface ShotModel extends System, ShotClock {
+  readonly actions: ShotActions;
+  view(): ShotView;
+}
+
+/**
+ * Order 2. Aim, power, curve, and timing lock on release or when the shot
+ * timer ends. The ball is struck one run-up later, through the same launch
+ * slot flight already consumes.
+ */
+export function createShotModel(
+  tuning: TuningConfig,
+  actions: ShotActions = createShotActions(),
+): ShotModel {
+  let phase: ShotPhase = 'aiming';
+  let aimX = 0;
+  let aimY = quantizeMetres(tuning.pitch.goalHeightM / 2);
+  let power = 0;
+  let curve = 0;
+  let aimingTicks = 0;
+  let runUpElapsed = 0;
+  let grade: TimingGrade | null = null;
+  let autoShot = false;
+  let confirmTick: number | null = null;
+  let contactTick: number | null = null;
+  let frozenMarker: number | null = null;
+  let locked: ShotInput | null = null;
+  let ignoreHold = false;
+
+  const model: ShotModel = {
+    name: 'shot-model',
+    order: 2,
+    actions,
+    update(context): void {
+      const release = actions.release;
+      actions.release = false;
+      switch (phase) {
+        case 'aiming':
+          aim(context, release);
+          return;
+        case 'run-up':
+          windUp(context);
+          return;
+        case 'struck':
+          if (context.ball.state === 'dead') {
+            openAim();
+          }
+          return;
+        default:
+          return assertNever(phase);
+      }
+    },
+    view(): ShotView {
+      const arrival = expectedArrival();
+      const timerTicks = ticksForSeconds(tuning.shot.shotTimerS);
+      const remainingTicks = Math.max(0, timerTicks - aimingTicks);
+      const runUpTicks = Math.max(1, ticksForSeconds(tuning.shot.runUpS));
+      let runUpProgress = 0;
+      if (phase === 'run-up') {
+        runUpProgress = runUpElapsed / runUpTicks;
+      } else if (phase === 'struck') {
+        runUpProgress = 1;
+      }
+      return {
+        phase,
+        aimX,
+        aimY,
+        previewX: arrival.x,
+        previewY: arrival.y,
+        power,
+        curve,
+        markerOffsetMs: shownMarker(),
+        timingGrade: grade,
+        autoShot,
+        confirmTick,
+        contactTick,
+        timerRemainingS: remainingTicks / SIM_HZ,
+        runUpProgress,
+        input: locked,
+      };
+    },
+    contactTick(): number | null {
+      if (confirmTick === null) {
+        return null;
+      }
+      return confirmTick + ticksForSeconds(tuning.shot.runUpS);
+    },
+  };
+  return model;
+
+  function aim(context: TickContext, release: boolean): void {
+    let shotRelease = release;
+    if (ignoreHold) {
+      if (!actions.powerHeld) {
+        ignoreHold = false;
+      }
+      shotRelease = false;
+    }
+    applyInput(context.dt);
+    aimingTicks += 1;
+    const offset = shownMarker();
+    const timedOut = aimingTicks >= ticksForSeconds(tuning.shot.shotTimerS);
+    if (shotRelease || timedOut) {
+      lock(context, offset, timedOut && !shotRelease);
+    }
+  }
+
+  function windUp(context: TickContext): void {
+    runUpElapsed += 1;
+    if (runUpElapsed >= ticksForSeconds(tuning.shot.runUpS) && locked) {
+      strike(context, locked);
+    }
+  }
+
+  function applyInput(dt: number): void {
+    if (actions.aimX !== null && actions.aimY !== null) {
+      const placed = clampAim(actions.aimX, actions.aimY);
+      aimX = placed.x;
+      aimY = placed.y;
+    } else {
+      const placed = clampAim(
+        aimX + actions.nudgeX * tuning.shot.aimSpeedMps * dt,
+        aimY + actions.nudgeY * tuning.shot.aimSpeedMps * dt,
+      );
+      aimX = placed.x;
+      aimY = placed.y;
+    }
+    if (actions.powerHeld && !ignoreHold) {
+      power = clampUnit(power + dt / tuning.shot.powerFillS);
+      const axis = clampSigned(actions.curveAxis);
+      curve = clampSigned(curve + axis * tuning.shot.curveRatePerS * dt);
+    }
+  }
+
+  function lock(context: TickContext, offsetMs: number, automatic: boolean): void {
+    const timingGrade = automatic
+      ? 'poor'
+      : gradeForOffset(offsetMs, tuning.shot.perfectWindowMs, tuning.shot.goodWindowMs);
+    const wobble = wobbleOffset(context.rng, wobbleRadiusM(tuning, timingGrade));
+    const rise = overPowerRiseM(power, tuning.shot.overPowerStart, tuning.shot.overPowerRiseM);
+    const shot: ShotInput = {
+      shooter: 'A',
+      aimTarget: { x: aimX, y: aimY },
+      power,
+      curve,
+      timingOffsetMs: offsetMs,
+      timingGrade,
+      wobbleApplied: wobble,
+      finalTarget: {
+        x: quantizeMetres(aimX + wobble.x),
+        y: quantizeMetres(aimY + wobble.y + rise),
+      },
+      launchSpeedMps: launchSpeedForPower(tuning, power),
+      autoShot: automatic,
+      contactTick: -1,
+    };
+    locked = shot;
+    phase = 'run-up';
+    grade = timingGrade;
+    autoShot = automatic;
+    confirmTick = context.tick;
+    frozenMarker = offsetMs;
+    runUpElapsed = 0;
+    context.events.publish({ type: 'ShotStarted', shooter: 'A', timingGrade });
+  }
+
+  function strike(context: TickContext, shot: ShotInput): void {
+    shot.contactTick = context.tick;
+    contactTick = context.tick;
+    phase = 'struck';
+    context.ball.queueLaunch(
+      {
+        speedMps: shot.launchSpeedMps,
+        targetX: shot.finalTarget.x,
+        targetY: shot.finalTarget.y,
+        curve: shot.curve,
+      },
+      2,
+    );
+    context.events.publish({ type: 'BallContact', contactQuality: shot.timingGrade });
+  }
+
+  function openAim(): void {
+    phase = 'aiming';
+    power = 0;
+    curve = 0;
+    aimingTicks = 0;
+    runUpElapsed = 0;
+    grade = null;
+    autoShot = false;
+    confirmTick = null;
+    contactTick = null;
+    frozenMarker = null;
+    locked = null;
+    ignoreHold = actions.powerHeld;
+  }
+
+  function shownMarker(): number {
+    if (frozenMarker !== null) {
+      return frozenMarker;
+    }
+    return markerOffsetMs(
+      (aimingTicks * 1000) / SIM_HZ,
+      tuning.shot.timingHalfSpanMs,
+      tuning.shot.timingSweepPeriodMs,
+    );
+  }
+
+  function expectedArrival(): { x: number; y: number } {
+    const bend = curve * tuning.shot.maxCurveBendM;
+    if (locked && phase !== 'aiming') {
+      return {
+        x: quantizeMetres(locked.finalTarget.x + bend),
+        y: locked.finalTarget.y,
+      };
+    }
+    const rise = overPowerRiseM(power, tuning.shot.overPowerStart, tuning.shot.overPowerRiseM);
+    return {
+      x: quantizeMetres(aimX + bend),
+      y: quantizeMetres(aimY + rise),
+    };
+  }
+
+  function clampAim(x: number, y: number): { x: number; y: number } {
+    const half = tuning.pitch.goalWidthM / 2 + tuning.shot.aimMarginM;
+    const minY = -tuning.shot.aimMarginM;
+    const maxY = tuning.pitch.goalHeightM + tuning.shot.aimMarginM;
+    return {
+      x: quantizeMetres(clamp(x, -half, half)),
+      y: quantizeMetres(clamp(y, minY, maxY)),
+    };
+  }
+}
+
+function clampUnit(value: number): number {
+  return quantizeMicro(clamp(value, 0, 1));
+}
+
+function clampSigned(value: number): number {
+  return quantizeMicro(clamp(value, -1, 1));
+}
+
+function clamp(value: number, min: number, max: number): number {
+  if (value < min) {
+    return min;
+  }
+  if (value > max) {
+    return max;
+  }
+  return value;
+}

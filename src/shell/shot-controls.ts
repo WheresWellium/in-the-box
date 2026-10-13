@@ -1,0 +1,142 @@
+import type { ShotActions } from '@/core';
+
+export interface PointerAim {
+  x: number;
+  y: number;
+}
+
+export type AimAt = (
+  localX: number,
+  localY: number,
+  viewWidth: number,
+  viewHeight: number,
+  touch: boolean,
+) => PointerAim | null;
+
+const LEFT = new Set(['ArrowLeft', 'KeyA']);
+const RIGHT = new Set(['ArrowRight', 'KeyD']);
+const UP = new Set(['ArrowUp', 'KeyW']);
+const DOWN = new Set(['ArrowDown', 'KeyS']);
+
+/**
+ * Mouse aims on the goal. Holding loads power. Arrows steer until the hold,
+ * then left and right bend the shot. Release is the timing.
+ */
+export function bindShotControls(
+  canvas: HTMLCanvasElement,
+  actions: ShotActions,
+  aimAt: AimAt,
+): void {
+  const keys = new Set<string>();
+  let keyHold = false;
+  let pointerHold = false;
+
+  const place = (event: PointerEvent): void => {
+    const rect = canvas.getBoundingClientRect();
+    const hit = aimAt(
+      event.clientX - rect.left,
+      event.clientY - rect.top,
+      rect.width,
+      rect.height,
+      event.pointerType === 'touch',
+    );
+    if (!hit) {
+      return;
+    }
+    actions.aimX = hit.x;
+    actions.aimY = hit.y;
+  };
+
+  const syncHold = (): void => {
+    const held = keyHold || pointerHold;
+    if (actions.powerHeld && !held) {
+      actions.release = true;
+    }
+    actions.powerHeld = held;
+    syncKeys();
+  };
+
+  const syncKeys = (): void => {
+    const x = (down(keys, RIGHT) ? 1 : 0) - (down(keys, LEFT) ? 1 : 0);
+    const y = (down(keys, UP) ? 1 : 0) - (down(keys, DOWN) ? 1 : 0);
+    if (actions.powerHeld) {
+      actions.nudgeX = 0;
+      actions.nudgeY = 0;
+      actions.curveAxis = x;
+      return;
+    }
+    actions.curveAxis = 0;
+    actions.nudgeX = x;
+    actions.nudgeY = y;
+    if (x !== 0 || y !== 0) {
+      actions.aimX = null;
+      actions.aimY = null;
+    }
+  };
+
+  canvas.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) {
+      return;
+    }
+    canvas.setPointerCapture(event.pointerId);
+    pointerHold = true;
+    syncHold();
+    place(event);
+  });
+  canvas.addEventListener('pointermove', place);
+  const endPointer = (event: PointerEvent): void => {
+    if (!pointerHold) {
+      return;
+    }
+    pointerHold = false;
+    syncHold();
+    if (canvas.hasPointerCapture(event.pointerId)) {
+      canvas.releasePointerCapture(event.pointerId);
+    }
+  };
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+
+  window.addEventListener('keydown', (event) => {
+    if (event.repeat) {
+      return;
+    }
+    if (event.code === 'Space') {
+      keyHold = true;
+      syncHold();
+      event.preventDefault();
+      return;
+    }
+    if (
+      LEFT.has(event.code) ||
+      RIGHT.has(event.code) ||
+      UP.has(event.code) ||
+      DOWN.has(event.code)
+    ) {
+      keys.add(event.code);
+      syncKeys();
+      event.preventDefault();
+    }
+  });
+  window.addEventListener('keyup', (event) => {
+    if (event.code === 'Space') {
+      keyHold = false;
+      syncHold();
+      event.preventDefault();
+      return;
+    }
+    if (keys.delete(event.code)) {
+      syncKeys();
+      event.preventDefault();
+    }
+  });
+}
+
+function down(keys: ReadonlySet<string>, codes: ReadonlySet<string>): boolean {
+  for (const code of codes) {
+    if (keys.has(code)) {
+      return true;
+    }
+  }
+  return false;
+}

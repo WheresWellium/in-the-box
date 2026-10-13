@@ -1,4 +1,6 @@
 import {
+  BallRecord,
+  KeeperRecord,
   copyBody,
   emptyBody,
   EntityStore,
@@ -9,6 +11,7 @@ import {
   SeededRng,
   SIM_DT_SECONDS,
   type ActorLabel,
+  type BallView,
   type BodySnapshot,
   type EntityId,
   type System,
@@ -32,7 +35,8 @@ export class Simulation {
   private tickIndex = 0;
   private sealed = false;
   private stepping = false;
-  private fingerprintExtras: () => readonly number[] = () => [];
+  private readonly ball = new BallRecord();
+  private readonly keeper = new KeeperRecord();
 
   constructor(readonly seed: number) {
     this.rng = new SeededRng(seed);
@@ -64,9 +68,24 @@ export class Simulation {
   stage(tuning: TuningConfig): void {
     this.assertMutable();
     stageSlice(this.store, tuning);
+    this.ball.park(tuning.shot.spotDistanceM, tuning.ball.radiusM);
     this.resizeBuffers();
     this.capture();
     this.copyCurrentToPrevious();
+  }
+
+  ballView(): BallView {
+    return this.ball.view();
+  }
+
+  /** Tests and the launch slot. The picture uses ballView. */
+  ballRecord(): BallRecord {
+    return this.ball;
+  }
+
+  /** The gloves the collision sweep reads. The controller writes this same record. */
+  keeperRecord(): KeeperRecord {
+    return this.keeper;
   }
 
   register(system: System): void {
@@ -86,11 +105,6 @@ export class Simulation {
     this.systems.sort((left, right) => left.order - right.order);
   }
 
-  /** Extra integers mixed into the fingerprint, in a caller-defined order. */
-  setFingerprintSource(source: () => readonly number[]): void {
-    this.fingerprintExtras = source;
-  }
-
   seal(): void {
     for (const system of this.systems) {
       if (system.order >= HARNESS_ORDER) {
@@ -98,6 +112,17 @@ export class Simulation {
       }
     }
     this.sealed = true;
+  }
+
+  /** Player build. Orders 5, 6, and 7 must each appear once. */
+  sealMatch(): void {
+    for (const order of [5, 6, 7]) {
+      const count = this.systems.filter((system) => system.order === order).length;
+      if (count !== 1) {
+        throw new Error(`Player match requires exactly one system at order ${String(order)}`);
+      }
+    }
+    this.seal();
   }
 
   step(): void {
@@ -113,6 +138,8 @@ export class Simulation {
         rng: this.rng,
         events: this.events,
         store: this.store,
+        ball: this.ball,
+        keeper: this.keeper,
       };
       for (const system of this.systems) {
         system.update(context);
@@ -131,7 +158,7 @@ export class Simulation {
       tick: this.tickIndex,
       rngState: this.rng.getState(),
       bodies: this.current,
-      extras: this.fingerprintExtras(),
+      extras: this.ball.fingerprintParts(),
     });
   }
 

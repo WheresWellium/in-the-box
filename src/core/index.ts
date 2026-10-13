@@ -1,5 +1,15 @@
 export { assertNever } from './assert-never';
 export {
+  BallRecord,
+  idleDynamics,
+  type BallDynamics,
+  type BallPhase,
+  type BallSegment,
+  type BallView,
+  type FrameHit,
+  type StrikeCommand,
+} from './ball-record';
+export {
   copyBody,
   emptyBody,
   EntityStore,
@@ -51,7 +61,9 @@ export {
   type TimingGrade,
   type Vec2,
 } from './models';
+export { KeeperRecord } from './keeper-record';
 export { SeededRng } from './rng';
+export { createShotActions, type ShotActions } from './shot-actions';
 export { FixedStepper, type FrameAdvance } from './stepper';
 export {
   HARNESS_ORDER,

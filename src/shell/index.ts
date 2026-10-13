@@ -1,3 +1,11 @@
 export { hideGate, showGate } from './gate';
-export { bindStrikeBar, type StrikeBar, type StrikeChoice } from './strike-bar';
+export { bindShotControls, type AimAt, type PointerAim } from './shot-controls';
+export {
+  bindShotMeter,
+  markerTravel,
+  meterCopy,
+  type MeterCopy,
+  type ShotMeter,
+  type ShotMeterFrame,
+} from './shot-meter';
 export { describeStrike } from './strike-copy';

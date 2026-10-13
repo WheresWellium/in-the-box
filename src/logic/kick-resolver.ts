@@ -1,12 +1,12 @@
-import type { ShotResult, System } from '@/core';
+import type { BallRecord, ShotResult, System } from '@/core';
 
-import type { BallDynamics } from './ball-integrate';
-import type { BallFlightSystem } from './ball-flight';
-
-/** Turns one kick's physical flags into a result. The shootout uses this in S8. */
-export function classifyKick(ball: BallDynamics): ShotResult['outcome'] {
+/** Turns one kick's physical flags into a result. The shootout subscribes to the event. */
+export function classifyKick(ball: BallRecord, keeperTouched: boolean): ShotResult['outcome'] {
   if (ball.scored) {
     return 'goal';
+  }
+  if (keeperTouched) {
+    return 'save';
   }
   if (ball.frameHit === 'post' || ball.frameHit === 'bar') {
     return 'post';
@@ -14,13 +14,13 @@ export function classifyKick(ball: BallDynamics): ShotResult['outcome'] {
   return 'miss';
 }
 
-export function createKickResolver(flight: BallFlightSystem): System {
+export function createKickResolver(): System {
   let sent = false;
   return {
     name: 'kick-resolver',
     order: 7,
     update(context): void {
-      const ball = flight.dynamics();
+      const ball = context.ball;
       if (ball.state === 'in-flight') {
         sent = false;
         return;
@@ -29,16 +29,17 @@ export function createKickResolver(flight: BallFlightSystem): System {
         return;
       }
       sent = true;
-      const outcome = classifyKick(ball);
+      const keeper = context.keeper;
+      const outcome = classifyKick(ball, keeper.touched);
       const result: ShotResult = {
         outcome,
         crossingPoint: ball.crossed ? { x: ball.crossingX, y: ball.crossingY } : null,
-        keeperTouched: false,
+        keeperTouched: keeper.touched,
         frameTouched: ball.frameHit === 'none' ? 'neither' : ball.frameHit,
-        keeperZone: null,
-        keeperTiming: null,
-        tellShown: false,
-        tellTruthful: false,
+        keeperZone: keeper.zone,
+        keeperTiming: keeper.timing,
+        tellShown: keeper.tellShown,
+        tellTruthful: keeper.tellTruthful,
         decisive: false,
         spectacular: outcome === 'goal' && (Math.abs(ball.crossingX) > 2.2 || ball.crossingY > 1.7),
       };

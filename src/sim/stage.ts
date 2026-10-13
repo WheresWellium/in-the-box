@@ -16,7 +16,7 @@ export function stageSlice(store: EntityStore, tuning: TuningConfig): void {
 
   const shooter = store.spawn('shooter');
   const shooterTransform = store.transform(shooter);
-  shooterTransform.z = spot + 1.15;
+  shooterTransform.z = spot + tuning.shot.shooterStandOffM;
 
   const keeper = store.spawn('keeper');
   store.transform(keeper).z = 0;

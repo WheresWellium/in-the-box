@@ -1,9 +1,8 @@
-import { detSqrt, type SeededRng } from '@/core';
-import type { TuningConfig } from '@/data';
-
-import type { BallDynamics, FrameHit } from './ball-integrate';
+import { detSqrt, type BallDynamics, type FrameHit, type SeededRng } from '@/core';
+import { layoutGoal, type TuningConfig } from '@/data';
 
 export interface FrameContact {
+  t: number;
   part: FrameHit;
   x: number;
   y: number;
@@ -18,10 +17,12 @@ export interface FrameContact {
  * Touching the line or the frame is not a goal.
  */
 export function isWholeBallGoal(x: number, y: number, z: number, tuning: TuningConfig): boolean {
+  const layout = layoutGoal(tuning);
   const radius = tuning.ball.radiusM;
-  const half = tuning.pitch.goalWidthM / 2;
-  const height = tuning.pitch.goalHeightM;
-  return z < -radius && Math.abs(x) + radius < half && y - radius > -0.001 && y + radius < height;
+  const half = layout.widthM / 2;
+  return (
+    z < -radius && Math.abs(x) + radius < half && y - radius > -0.001 && y + radius < layout.heightM
+  );
 }
 
 /** Earliest contact of the ball centre's segment with a post or the bar. */
@@ -34,15 +35,52 @@ export function sweepFrame(
   z1: number,
   tuning: TuningConfig,
 ): FrameContact | null {
-  const radius = tuning.pitch.postRadiusM + tuning.ball.radiusM;
-  const half = tuning.pitch.goalWidthM / 2;
-  const postX = half + tuning.pitch.postRadiusM;
-  const barY = tuning.pitch.goalHeightM + tuning.pitch.postRadiusM;
+  const layout = layoutGoal(tuning);
+  const radius = layout.postRadiusM + tuning.ball.radiusM;
   let best: TimedContact | null = null;
 
-  const left = sweepVertical(x0, y0, z0, x1, y1, z1, -postX, 0, radius, 0, barY, 'post');
-  const right = sweepVertical(x0, y0, z0, x1, y1, z1, postX, 0, radius, 0, barY, 'post');
-  const bar = sweepAlongX(x0, y0, z0, x1, y1, z1, barY, 0, radius, -postX, postX, 'bar');
+  const left = sweepVertical(
+    x0,
+    y0,
+    z0,
+    x1,
+    y1,
+    z1,
+    layout.leftPostX,
+    0,
+    radius,
+    0,
+    layout.barCentreY,
+    'post',
+  );
+  const right = sweepVertical(
+    x0,
+    y0,
+    z0,
+    x1,
+    y1,
+    z1,
+    layout.rightPostX,
+    0,
+    radius,
+    0,
+    layout.barCentreY,
+    'post',
+  );
+  const bar = sweepAlongX(
+    x0,
+    y0,
+    z0,
+    x1,
+    y1,
+    z1,
+    layout.barCentreY,
+    0,
+    radius,
+    layout.leftPostX,
+    layout.rightPostX,
+    'bar',
+  );
   for (const hit of [left, right, bar]) {
     if (!hit) {
       continue;
@@ -89,9 +127,7 @@ export function reflectFrame(
   }
 }
 
-interface TimedContact extends FrameContact {
-  t: number;
-}
+type TimedContact = FrameContact;
 
 function sweepVertical(
   x0: number,

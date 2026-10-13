@@ -17,7 +17,7 @@ describe('S1 determinism acceptance', () => {
       throw new Error('Expected three runs');
     }
     expect(first.tick).toBe(10_000);
-    expect(first.finalFingerprint).toMatch(/^v2-/);
+    expect(first.finalFingerprint).toMatch(/^v3-/);
     expect(second.finalFingerprint).toBe(first.finalFingerprint);
     expect(third.finalFingerprint).toBe(first.finalFingerprint);
     expect(second.chainFingerprint).toBe(first.chainFingerprint);

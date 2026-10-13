@@ -13,6 +13,9 @@ import type { Difficulty } from '@/core';
  *
  * Over-power: TDD B.3 uses 90% and a rise of up to 0.6 m. The GDD's "~88%
  * and the top third" note is recorded in docs/ARCHITECTURE.md.
+ *
+ * Aim speed, power-fill time, the timing sweep, and the curve rate are not
+ * in the TDD table. They live here so a playtest can move them.
  */
 
 const unit = z.number().min(0).max(1);
@@ -35,6 +38,13 @@ export const tuningSchema = z
       aimMarginM: z.number().nonnegative(),
       overPowerStart: unit,
       overPowerRiseM: z.number().nonnegative(),
+      aimSpeedMps: positive,
+      powerFillS: positive,
+      timingHalfSpanMs: positive,
+      timingSweepPeriodMs: positive,
+      curveRatePerS: positive,
+      aimTouchOffsetM: z.number().nonnegative(),
+      shooterStandOffM: positive,
     }),
     keeper: z.object({
       zoneCount: z.literal(6),
@@ -48,6 +58,11 @@ export const tuningSchema = z
       catchMaxSpeedMps: positive,
       catchBodyRadiusM: positive,
       parrySpeedKept: unit,
+      chestHeightM: positive,
+      bodyRadiusM: positive,
+      gloveRadiusM: positive,
+      stanceZM: positive,
+      handSpreadM: positive,
     }),
     tells: z.object({
       rookie: unit,
@@ -104,6 +119,12 @@ export const tuningSchema = z
         message: 'Perfect window must be inside the good window',
       });
     }
+    if (tuning.shot.timingHalfSpanMs < tuning.shot.goodWindowMs) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Timing track must be wide enough to show a poor release',
+      });
+    }
     if (!(
       tuning.shot.wobblePerfectM < tuning.shot.wobbleGoodM &&
       tuning.shot.wobbleGoodM < tuning.shot.wobblePoorM
@@ -148,6 +169,13 @@ export function createDefaultTuning(): TuningConfig {
       aimMarginM: 0.5,
       overPowerStart: 0.9,
       overPowerRiseM: 0.6,
+      aimSpeedMps: 5,
+      powerFillS: 1,
+      timingHalfSpanMs: 400,
+      timingSweepPeriodMs: 1600,
+      curveRatePerS: 2,
+      aimTouchOffsetM: 0.18,
+      shooterStandOffM: 1.15,
     },
     keeper: {
       zoneCount: 6,
@@ -161,6 +189,11 @@ export function createDefaultTuning(): TuningConfig {
       catchMaxSpeedMps: 18,
       catchBodyRadiusM: 0.5,
       parrySpeedKept: 0.45,
+      chestHeightM: 1.15,
+      bodyRadiusM: 0.22,
+      gloveRadiusM: 0.13,
+      stanceZM: 0.08,
+      handSpreadM: 0.22,
     },
     tells: {
       rookie: 0.95,

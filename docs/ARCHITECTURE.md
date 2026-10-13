@@ -18,6 +18,10 @@ Striker Rush is a browser penalty shootout. The simulation never reads the rende
 
 ESLint enforces the bans. `src/main.ts` is the only place that wires a layer to the one above it.
 
+## Seams
+
+The live ball is one record on the tick. Flight, collision, and the kick resolver read and write that record. They do not hold each other's systems. A launch is queued only by order 2 and consumed by order 5. The shot model is that order-2 system: it reads `ShotActions` and, one run-up after confirmation, queues the strike. The keeper is order 4. It reads the shot's contact tick and writes glove poses onto a keeper record. Order 6 sweeps those gloves. It does not hold the flight system. The picture reads `ballView()`, the shot `view()`, and the keeper `view()`, which have no setters. `KickResolved` is the result the shootout will subscribe to. The player build seals only when orders 5, 6, and 7 are each present once.
+
 ## Tick
 
 The match simulates at 60 ticks per second. `FixedStepper` turns a frame delta into at most five ticks and drops the rest, so a stalled tab cannot fast-forward the shootout. A hidden tab pauses the loop and throws away the gap.
@@ -41,6 +45,6 @@ The camera and the crowd are presentation. Writing them into the fingerprint wou
 
 ## Build status
 
-S1 through S4 are in this tree. S5 is the shot model. Part C does not start until TDD B.15 passes.
+S1 through S7.5 are in this tree. S8 is the shootout rules. Part C does not start until TDD B.15 passes.
 
 Ball flight sums gravity, then linear drag, then a sideways bell force. The bell's strength is chosen at launch so the bend at the goal plane is the tuned curve distance. Spin is stored on the ball so the mesh can show it, and it does not change where the ball goes.

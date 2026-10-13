@@ -17,6 +17,6 @@ describe('slice staging', () => {
     expect(shooter).toMatchObject({ xMm: 0, yMm: 0, zMm: 9150 });
     expect(keeper).toMatchObject({ xMm: 0, yMm: 0, zMm: 0 });
     expect(goal).toMatchObject({ xMm: 0, yMm: 0, zMm: 0 });
-    expect(simulation.fingerprint()).toMatch(/^v2-/);
+    expect(simulation.fingerprint()).toMatch(/^v3-/);
   });
 });

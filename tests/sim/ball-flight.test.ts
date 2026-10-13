@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import type { StrikeCommand } from '@/core';
 import { createDefaultTuning } from '@/data';
-import { createBallFlightSystem, Simulation, type StrikeCommand } from '@/sim';
+import { createBallFlightSystem, Simulation } from '@/sim';
 
 function fly(command: StrikeCommand): {
   x: number;
@@ -12,17 +13,21 @@ function fly(command: StrikeCommand): {
 } {
   const tuning = createDefaultTuning();
   const simulation = new Simulation(7);
-  const flight = createBallFlightSystem(tuning);
   simulation.stage(tuning);
-  simulation.register(flight);
-  simulation.setFingerprintSource(() => flight.fingerprintNumbers());
+  simulation.register(createBallFlightSystem(tuning));
   simulation.seal();
-  flight.arm(command);
-  for (let tick = 0; tick < 400 && flight.view().state !== 'dead'; tick += 1) {
+  simulation.ballRecord().queueLaunch(command, 2);
+  for (let tick = 0; tick < 400 && simulation.ballView().state !== 'dead'; tick += 1) {
     simulation.step();
   }
-  const crossing = flight.crossing();
-  return { ...crossing, fingerprint: simulation.fingerprint() };
+  const view = simulation.ballView();
+  return {
+    x: view.crossingX,
+    y: view.crossingY,
+    arrivalSpeed: view.arrivalSpeed,
+    crossed: view.crossed,
+    fingerprint: simulation.fingerprint(),
+  };
 }
 
 describe('ball flight', () => {
@@ -71,5 +76,12 @@ describe('ball flight', () => {
     expect(second.fingerprint).toBe(first.fingerprint);
     expect(second.x).toBe(first.x);
     expect(second.y).toBe(first.y);
+  });
+
+  it('refuses a launch that does not come from order 2', () => {
+    const simulation = new Simulation(1);
+    expect(() => {
+      simulation.ballRecord().queueLaunch({ speedMps: 20, targetX: 0, targetY: 1, curve: 0 }, 5);
+    }).toThrow(/order 2/);
   });
 });

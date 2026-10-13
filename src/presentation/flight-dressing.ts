@@ -11,7 +11,7 @@ import {
 } from 'three';
 
 const TRAIL_POINTS = 48;
-const REST_LOOK_Y = 1.05;
+const REST_LOOK = new Vector3(-0.08, 1.08, 1.3);
 
 export interface FlightDressing {
   update(input: FlightFrame): void;
@@ -35,7 +35,7 @@ export interface FlightFrame {
 
 /**
  * Presentation of a strike: a ground shadow, a ribbon of the arc, and a camera
- * that opens onto the bend once the ball is on its way.
+ * that stays over the shooter's shoulder and rises with the ball.
  */
 export function createFlightDressing(
   scene: Scene,
@@ -44,7 +44,7 @@ export function createFlightDressing(
   spotDistance: number,
 ): FlightDressing {
   const restPosition = camera.position.clone();
-  const restLook = new Vector3(0, REST_LOOK_Y, 0);
+  const restLook = REST_LOOK.clone();
   const position = restPosition.clone();
   const look = restLook.clone();
   const targetPosition = new Vector3();
@@ -66,7 +66,15 @@ export function createFlightDressing(
 
   return {
     update(input: FlightFrame): void {
-      pose(input, restPosition, restLook, targetPosition, targetLook, spotDistance);
+      pose(
+        input,
+        restPosition,
+        restLook,
+        targetPosition,
+        targetLook,
+        spotDistance,
+        shoulderX(camera.aspect),
+      );
       const dt = input.frameSeconds > 0.05 ? 0.05 : input.frameSeconds;
       const blend = input.reducedMotion ? 1 : 1 - Math.exp(-5.5 * Math.max(dt, 0.001));
       position.lerp(targetPosition, blend);
@@ -85,6 +93,16 @@ export function createFlightDressing(
   };
 }
 
+function shoulderX(aspect: number): number {
+  if (aspect < 0.85) {
+    return 0.48;
+  }
+  if (aspect < 1.15) {
+    return 1.05;
+  }
+  return 1.7;
+}
+
 function pose(
   input: FlightFrame,
   restPosition: Vector3,
@@ -92,23 +110,28 @@ function pose(
   targetPosition: Vector3,
   targetLook: Vector3,
   spotDistance: number,
+  offsetX: number,
 ): void {
   if (input.state === 'dead') {
-    targetPosition.set(-1.35, 5.5, spotDistance + 4.4);
-    targetLook.set(0.7, 1.35, 2.2);
+    targetPosition.set(offsetX * 0.5, 2.15, spotDistance + 5.6);
+    targetLook.set(input.ballX * 0.4, 1.05, Math.min(Math.max(input.ballZ, -0.6), 2.5));
     return;
   }
   if (input.state === 'in-flight') {
     const progress = spotDistance <= 0 ? 1 : clamp01((spotDistance - input.ballZ) / spotDistance);
     targetPosition.set(
-      restPosition.x + (-1.35 - restPosition.x) * progress,
-      restPosition.y + (5.5 - restPosition.y) * progress,
-      restPosition.z + (spotDistance + 4.4 - restPosition.z) * progress,
+      offsetX + (input.ballX - offsetX) * progress * 0.15,
+      restPosition.y + progress * 0.65,
+      restPosition.z - progress * 0.45,
     );
-    targetLook.set(input.ballX, Math.max(input.ballY, 0.8), Math.max(input.ballZ - 1, 0));
+    targetLook.set(
+      input.ballX * 0.42,
+      Math.max(1.02, Math.min(input.ballY, 2.05)),
+      Math.min(Math.max(input.ballZ, -0.2), 2.2),
+    );
     return;
   }
-  targetPosition.copy(restPosition);
+  targetPosition.set(offsetX, restPosition.y, restPosition.z);
   targetLook.copy(restLook);
 }
 

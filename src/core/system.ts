@@ -1,3 +1,5 @@
+import type { BallRecord } from './ball-record';
+import type { KeeperRecord } from './keeper-record';
 import type { EntityStore } from './entities';
 import type { EventBus } from './events';
 import type { SeededRng } from './rng';
@@ -8,6 +10,8 @@ export interface TickContext {
   readonly rng: SeededRng;
   readonly events: EventBus;
   readonly store: EntityStore;
+  readonly ball: BallRecord;
+  readonly keeper: KeeperRecord;
 }
 
 export interface System {

@@ -3,30 +3,50 @@ import type { TuningConfig } from '@/data';
 import {
   AmbientLight,
   BoxGeometry,
-  CanvasTexture,
-  CircleGeometry,
   Color,
   CylinderGeometry,
   DirectionalLight,
-  DoubleSide,
   Fog,
   Group,
   HemisphereLight,
   InstancedMesh,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   Object3D,
   PerspectiveCamera,
   PlaneGeometry,
   Quaternion,
-  RepeatWrapping,
+  RingGeometry,
   Scene,
   SphereGeometry,
-  SRGBColorSpace,
 } from 'three';
 
 import { createBallTexture } from './ball-texture';
 import { layoutGoal } from './goal-layout';
+import { buildGoalNet } from './goal-net';
+import { buildPitch } from './pitch';
+import { createMatchPlayer } from './players';
+
+export interface ShotPicture {
+  aimX: number;
+  aimY: number;
+  previewX: number;
+  previewY: number;
+  visible: boolean;
+  committed: boolean;
+  runUp: number;
+  reducedMotion: boolean;
+}
+
+export interface KeeperPicture {
+  leftX: number;
+  leftY: number;
+  leftZ: number;
+  rightX: number;
+  rightY: number;
+  rightZ: number;
+}
 
 export interface MatchScene {
   readonly scene: Scene;
@@ -36,6 +56,9 @@ export interface MatchScene {
   pulseFrame(): void;
   rippleNet(): void;
   present(frameSeconds: number): void;
+  setShot(picture: ShotPicture): void;
+  setKeeper(picture: KeeperPicture): void;
+  setTell(side: 'left' | 'centre' | 'right' | null): void;
 }
 
 export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchScene {
@@ -45,30 +68,54 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
   scene.add(new AmbientLight(0xfff4e5, 0.22));
   scene.add(keyLight(shadows));
 
-  const ground = new Mesh(new PlaneGeometry(80, 80), grassMaterial());
+  const ground = new Mesh(
+    new PlaneGeometry(80, 80),
+    new MeshStandardMaterial({ color: '#0c2416', roughness: 1 }),
+  );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = shadows;
   scene.add(ground);
-  scene.add(spotMark(tuning.shot.spotDistanceM));
+  scene.add(buildPitch(tuning.shot.spotDistanceM));
   scene.add(stands());
   scene.add(crowd());
 
   const actors = new Map<ActorLabel, Object3D>();
   const goal = buildGoal(tuning, shadows);
   const ball = buildBall(tuning, shadows);
-  const shooter = buildFigure('#d23a2e', 1.78, shadows);
-  const keeper = buildFigure('#f2c14e', 1.9, shadows);
+  const shooter = createMatchPlayer({
+    height: 1.78,
+    shirt: '#d23a2e',
+    hair: '#2a1c14',
+    facing: 'goal',
+    role: 'shooter',
+    shadows,
+  });
+  const keeper = createMatchPlayer({
+    height: 1.9,
+    shirt: '#f2c14e',
+    hair: '#1b2430',
+    facing: 'field',
+    role: 'keeper',
+    shadows,
+  });
   actors.set('goal', goal.group);
   actors.set('ball', ball);
-  actors.set('shooter', shooter);
-  actors.set('keeper', keeper);
-  scene.add(goal.group, ball, shooter, keeper);
+  actors.set('shooter', shooter.group);
+  actors.set('keeper', keeper.group);
+  const gloves = buildGloves(tuning.keeper.gloveRadiusM, shadows);
+  scene.add(goal.group, ball, shooter.group, keeper.group, gloves.left, gloves.right);
   let frameFlash = 0;
   let netRipple = 0;
 
   const camera = new PerspectiveCamera(38, 1, 0.1, 90);
-  camera.position.set(0.4, 2.2, tuning.shot.spotDistanceM + 5.4);
-  camera.lookAt(0, 1.05, 0);
+  camera.position.set(1.7, 2.02, tuning.shot.spotDistanceM + 6.4);
+  camera.lookAt(-0.08, 1.08, 1.3);
+
+  const reticle = buildReticle(shadows ? 40 : 24);
+  scene.add(reticle.group);
+  let reticleTime = 0;
+  let reticleLive = false;
+  let reducedMotion = false;
 
   const orientation = new Quaternion();
   return {
@@ -92,6 +139,59 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
       const bulge = 1 + netRipple * 0.22;
       goal.net.scale.set(1, 1, bulge);
       goal.net.position.z = goal.netRestZ - netRipple * 0.16;
+      reticleTime += dt;
+      const pulse = reducedMotion || !reticleLive ? 1 : 1 + Math.sin(reticleTime * 4.2) * 0.04;
+      reticle.group.scale.set(pulse, pulse, 1);
+    },
+    setShot(picture: ShotPicture): void {
+      reducedMotion = picture.reducedMotion;
+      reticleLive = picture.visible && !picture.committed;
+      reticle.group.visible = picture.visible;
+      reticle.group.position.set(picture.aimX, picture.aimY, 0.55);
+      reticle.ink.color.set(picture.committed ? 0xfff6d8 : 0xf2c14e);
+      const dx = picture.previewX - picture.aimX;
+      const dy = picture.previewY - picture.aimY;
+      reticle.ghost.visible = dx * dx + dy * dy > 0.0025;
+      reticle.ghost.position.set(dx, dy, -0.02);
+      shooter.stride(picture.runUp);
+      const shooterActor = actors.get('shooter');
+      if (shooterActor && picture.runUp > 0) {
+        const rest = tuning.shot.spotDistanceM + tuning.shot.shooterStandOffM;
+        const travel = Math.max(0, tuning.shot.shooterStandOffM - 0.2);
+        shooterActor.position.z = rest - picture.runUp * travel;
+        shooterActor.rotation.x = -picture.runUp * 0.22;
+      }
+    },
+    setKeeper(picture: KeeperPicture): void {
+      gloves.left.position.set(picture.leftX, picture.leftY, picture.leftZ);
+      gloves.right.position.set(picture.rightX, picture.rightY, picture.rightZ);
+      keeper.reach(
+        picture.leftX,
+        picture.leftY,
+        picture.leftZ,
+        picture.rightX,
+        picture.rightY,
+        picture.rightZ,
+      );
+    },
+    setTell(side: 'left' | 'centre' | 'right' | null): void {
+      const actor = actors.get('keeper');
+      if (!actor || side === null || side === 'centre') {
+        return;
+      }
+      const lean = side === 'left' ? -0.2 : 0.2;
+      actor.position.x += lean;
+      actor.rotation.z -= lean * 1.4;
+      gloves.left.position.x += lean;
+      gloves.right.position.x += lean;
+      keeper.reach(
+        gloves.left.position.x,
+        gloves.left.position.y,
+        gloves.left.position.z,
+        gloves.right.position.x,
+        gloves.right.position.y,
+        gloves.right.position.z,
+      );
     },
     sync(bodies: readonly BodySnapshot[]): void {
       for (const body of bodies) {
@@ -126,36 +226,6 @@ function keyLight(shadows: boolean): DirectionalLight {
     light.shadow.camera.bottom = -16;
   }
   return light;
-}
-
-function grassMaterial(): MeshStandardMaterial {
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 128;
-  const context = canvas.getContext('2d');
-  if (!context) {
-    return new MeshStandardMaterial({ color: '#1c6b3a', roughness: 1 });
-  }
-  for (let stripe = 0; stripe < 8; stripe += 1) {
-    context.fillStyle = stripe % 2 === 0 ? '#1c6b3a' : '#237844';
-    context.fillRect(0, stripe * 16, 64, 16);
-  }
-  const texture = new CanvasTexture(canvas);
-  texture.wrapS = RepeatWrapping;
-  texture.wrapT = RepeatWrapping;
-  texture.repeat.set(10, 10);
-  texture.colorSpace = SRGBColorSpace;
-  return new MeshStandardMaterial({ map: texture, roughness: 1, metalness: 0 });
-}
-
-function spotMark(spotZ: number): Mesh {
-  const mark = new Mesh(
-    new CircleGeometry(0.16, 24),
-    new MeshStandardMaterial({ color: '#f4efe4', roughness: 0.85 }),
-  );
-  mark.rotation.x = -Math.PI / 2;
-  mark.position.set(0, 0.012, spotZ);
-  return mark;
 }
 
 function stands(): Group {
@@ -217,47 +287,30 @@ function buildGoal(
     emissive: '#fff4d2',
     emissiveIntensity: 0,
   });
-  const post = new CylinderGeometry(layout.postRadiusM, layout.postRadiusM, layout.heightM, 16);
+  const post = new CylinderGeometry(layout.postRadiusM, layout.postRadiusM, layout.barCentreY, 16);
   const left = new Mesh(post, white);
-  left.position.set(layout.leftPostX, layout.heightM / 2, 0);
+  left.position.set(layout.leftPostX, layout.barCentreY / 2, 0);
   const right = new Mesh(post, white);
-  right.position.set(layout.rightPostX, layout.heightM / 2, 0);
+  right.position.set(layout.rightPostX, layout.barCentreY / 2, 0);
+  const barSpan = layout.rightPostX - layout.leftPostX + layout.postRadiusM * 2;
   const bar = new Mesh(
-    new CylinderGeometry(
-      layout.postRadiusM,
-      layout.postRadiusM,
-      layout.rightPostX - layout.leftPostX,
-      16,
-    ),
+    new CylinderGeometry(layout.postRadiusM, layout.postRadiusM, barSpan, 16),
     white,
   );
   bar.rotation.z = Math.PI / 2;
   bar.position.set(0, layout.barCentreY, 0);
-  const net = new Mesh(
-    new BoxGeometry(layout.widthM, layout.heightM, layout.netDepthM),
-    new MeshStandardMaterial({
-      color: '#d5dde6',
-      transparent: true,
-      opacity: 0.3,
-      roughness: 0.95,
-      depthWrite: false,
-      side: DoubleSide,
-    }),
-  );
-  const netRestZ = -layout.netDepthM / 2;
+  const joint = new SphereGeometry(layout.postRadiusM, 16, 12);
+  const leftJoint = new Mesh(joint, white);
+  const rightJoint = new Mesh(joint, white);
+  leftJoint.position.set(layout.leftPostX, layout.barCentreY, 0);
+  rightJoint.position.set(layout.rightPostX, layout.barCentreY, 0);
   const netPivot = new Group();
-  net.position.set(0, 0, 0);
-  netPivot.position.set(0, layout.heightM / 2, netRestZ);
-  netPivot.add(net);
-  for (const part of [left, right, bar]) {
+  netPivot.add(buildGoalNet(layout.widthM, layout.heightM, layout.netDepthM));
+  const netRestZ = 0;
+  for (const part of [left, right, bar, leftJoint, rightJoint]) {
     part.castShadow = shadows;
   }
-  const line = new Mesh(
-    new BoxGeometry(layout.widthM + 0.5, 0.015, 0.08),
-    new MeshStandardMaterial({ color: '#f4efe4', roughness: 0.55 }),
-  );
-  line.position.set(0, 0.01, 0.04);
-  group.add(left, right, bar, netPivot, line);
+  group.add(left, right, bar, leftJoint, rightJoint, netPivot);
   return { group, frame: white, net: netPivot, netRestZ };
 }
 
@@ -281,19 +334,63 @@ function buildBall(tuning: TuningConfig, shadows: boolean): Group {
   return group;
 }
 
-function buildFigure(color: string, height: number, shadows: boolean): Group {
+function aimMaterial(color: string): MeshBasicMaterial {
+  return new MeshBasicMaterial({
+    color,
+    toneMapped: false,
+    depthTest: false,
+    depthWrite: false,
+  });
+}
+
+function buildReticle(segments: number): {
+  group: Group;
+  ghost: Mesh;
+  ink: MeshBasicMaterial;
+} {
   const group = new Group();
-  const cloth = new MeshStandardMaterial({ color, roughness: 0.72 });
-  const bodyHeight = height - 0.28;
-  const body = new Mesh(new BoxGeometry(0.46, bodyHeight, 0.28), cloth);
-  body.position.y = bodyHeight / 2;
-  body.castShadow = shadows;
-  const head = new Mesh(
-    new SphereGeometry(0.14, 16, 12),
-    new MeshStandardMaterial({ color: '#f0d0b4', roughness: 0.62 }),
+  const ink = aimMaterial('#f7f4ee');
+  const outline = new Mesh(new RingGeometry(0.34, 0.4, segments), aimMaterial('#101810'));
+  outline.position.z = -0.01;
+  const ring = new Mesh(new RingGeometry(0.26, 0.34, segments), ink);
+  const dot = new Mesh(new SphereGeometry(0.07, 14, 10), aimMaterial('#f2c14e'));
+  const tickGeo = new BoxGeometry(0.22, 0.055, 0.02);
+  const ticks = [
+    { x: 0.58, y: 0, turn: 0 },
+    { x: -0.58, y: 0, turn: 0 },
+    { x: 0, y: 0.58, turn: Math.PI / 2 },
+    { x: 0, y: -0.58, turn: Math.PI / 2 },
+  ].map((place) => {
+    const tick = new Mesh(tickGeo, ink);
+    tick.position.set(place.x, place.y, 0);
+    tick.rotation.z = place.turn;
+    return tick;
+  });
+  const ghost = new Mesh(
+    new RingGeometry(0.1, 0.16, segments),
+    new MeshBasicMaterial({
+      color: '#fff6d8',
+      transparent: true,
+      opacity: 0.95,
+      toneMapped: false,
+      depthTest: false,
+      depthWrite: false,
+    }),
   );
-  head.position.y = bodyHeight + 0.14;
-  head.castShadow = shadows;
-  group.add(body, head);
-  return group;
+  for (const part of [outline, ring, dot, ghost, ...ticks]) {
+    part.renderOrder = 4;
+  }
+  group.add(outline, ring, dot, ghost, ...ticks);
+  group.visible = false;
+  return { group, ghost, ink };
+}
+
+function buildGloves(radius: number, shadows: boolean): { left: Mesh; right: Mesh } {
+  const material = new MeshStandardMaterial({ color: '#f7f4ee', roughness: 0.45 });
+  const geometry = new SphereGeometry(radius, 16, 12);
+  const left = new Mesh(geometry, material);
+  const right = new Mesh(geometry, material);
+  left.castShadow = shadows;
+  right.castShadow = shadows;
+  return { left, right };
 }

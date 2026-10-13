@@ -1,6 +1,7 @@
 import { copyBody, emptyBody, FixedStepper, type BodySnapshot, type FrameAdvance } from '@/core';
-import { createDefaultTuning, launchSpeedForPower, strings } from '@/data';
+import { createDefaultTuning, strings } from '@/data';
 import {
+  aimOnGoalPlane,
   bindWebglContext,
   createFlightDressing,
   createFrameMeter,
@@ -19,13 +20,8 @@ import {
   SaveStore,
   supportsWebGL2,
 } from '@/platform';
-import { bindStrikeBar, hideGate, showGate, type StrikeChoice } from '@/shell';
-import {
-  createBallFlightSystem,
-  createGoalCollisionSystem,
-  createKickResolver,
-  Simulation,
-} from '@/sim';
+import { bindShotControls, bindShotMeter, hideGate, showGate } from '@/shell';
+import { assembleSlice, createSweepWatch, Simulation, stepSweepWatch, watchLine } from '@/sim';
 
 import './shell/shell.css';
 
@@ -58,14 +54,15 @@ async function boot(): Promise<void> {
     pixelRatio: pixelRatioFor(tier, window.devicePixelRatio),
   });
   const match = createMatchScene(tuning, detailed);
-  const flight = createBallFlightSystem(tuning);
   const simulation = new Simulation(1);
   simulation.stage(tuning);
-  simulation.register(flight);
-  simulation.register(createGoalCollisionSystem(tuning, flight));
-  simulation.register(createKickResolver(flight));
-  simulation.setFingerprintSource(() => flight.fingerprintNumbers());
-  simulation.seal();
+  const watching = new URLSearchParams(window.location.search).get('watch') === '1';
+  const { shot, actions, keeper, cpu } = assembleSlice(simulation, tuning);
+  const sweepWatch = createSweepWatch();
+  if (!watching) {
+    cpu.assign({ role: 'keep', personality: 'rookie', difficulty: 'normal' });
+  }
+  simulation.sealMatch();
   const dressing = createFlightDressing(
     match.scene,
     match.camera,
@@ -73,30 +70,34 @@ async function boot(): Promise<void> {
     tuning.shot.spotDistanceM,
   );
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const strikeHost = document.querySelector('#strike');
-  let intro = !reducedMotion;
+  const meterHost = document.querySelector('#meters');
+  const opponent = document.querySelector('#opponent');
+  const tally = document.querySelector('#tally');
+  if (watching && tally instanceof HTMLElement) {
+    tally.hidden = false;
+  }
+  if (watching) {
+    simulation.events.on('KickResolved', (event) => {
+      sweepWatch.outcome = event.result.outcome;
+    });
+  }
+  const meter = meterHost instanceof HTMLElement ? bindShotMeter(meterHost) : null;
   let sawGoal = false;
   simulation.events.on('BallHitFrame', () => {
     match.pulseFrame();
   });
-  const arm = (choice: StrikeChoice): void => {
-    flight.arm({
-      speedMps: launchSpeedForPower(tuning, choice.power),
-      targetX: 0,
-      targetY: tuning.pitch.goalHeightM * 0.78,
-      curve: choice.curve,
+  if (!watching) {
+    bindShotControls(canvas, actions, (localX, localY, viewWidth, viewHeight, touch) => {
+      const hit = aimOnGoalPlane(match.camera, localX, localY, viewWidth, viewHeight);
+      if (!hit) {
+        return null;
+      }
+      if (!touch) {
+        return hit;
+      }
+      return { x: hit.x, y: hit.y + tuning.shot.aimTouchOffsetM };
     });
-  };
-  const strike =
-    strikeHost instanceof HTMLElement
-      ? bindStrikeBar(strikeHost, (choice) => {
-          intro = false;
-          arm(choice);
-        })
-      : null;
-  const pathX = (index: number): number => flight.pathX(index);
-  const pathY = (index: number): number => flight.pathY(index);
-  const pathZ = (index: number): number => flight.pathZ(index);
+  }
   const stepper = new FixedStepper();
   const interpolated = snapshotSlots(simulation.currentBodies());
   const frames = createFrameMeter();
@@ -124,9 +125,18 @@ async function boot(): Promise<void> {
 
   const loop = new BrowserLoop(stepper, {
     step: () => {
-      if (intro && strike && simulation.tick === 36) {
-        intro = false;
-        arm(strike.choice());
+      if (watching) {
+        const ballNow = simulation.ballView();
+        stepSweepWatch(sweepWatch, tuning, {
+          phase: shot.view().phase,
+          ball: ballNow.state,
+          power: shot.view().power,
+          curve: shot.view().curve,
+          actions,
+          assign: (personality) => {
+            cpu.assign({ role: 'keep', personality, difficulty: 'normal' });
+          },
+        });
       }
       simulation.step();
     },
@@ -138,14 +148,58 @@ async function boot(): Promise<void> {
         interpolated,
       );
       match.sync(interpolated);
+      const aim = shot.view();
+      match.setShot({
+        aimX: aim.aimX,
+        aimY: aim.aimY,
+        previewX: aim.previewX,
+        previewY: aim.previewY,
+        visible: aim.phase !== 'struck',
+        committed: aim.phase === 'run-up',
+        runUp: aim.runUpProgress,
+        reducedMotion,
+      });
+      const hands = keeper.view();
+      match.setKeeper({
+        leftX: hands.leftX,
+        leftY: hands.leftY,
+        leftZ: hands.leftZ,
+        rightX: hands.rightX,
+        rightY: hands.rightY,
+        rightZ: hands.rightZ,
+      });
+      const mind = cpu.view();
+      match.setTell(mind.tell);
+      if (opponent instanceof HTMLElement) {
+        opponent.hidden = mind.role !== 'keep';
+        opponent.textContent = mind.name;
+      }
+      if (watching && tally instanceof HTMLElement) {
+        tally.textContent = watchLine(sweepWatch);
+      }
+      meter?.render({
+        phase: aim.phase,
+        power: aim.power,
+        curve: aim.curve,
+        markerOffsetMs: aim.markerOffsetMs,
+        halfSpanMs: tuning.shot.timingHalfSpanMs,
+        perfectWindowMs: tuning.shot.perfectWindowMs,
+        goodWindowMs: tuning.shot.goodWindowMs,
+        overPowerStart: tuning.shot.overPowerStart,
+        grade: aim.timingGrade,
+        timerRemainingS: aim.timerRemainingS,
+      });
       const ball = findBall(interpolated);
       if (ball) {
-        const view = flight.view();
+        const view = simulation.ballView();
         if (view.scored && !sawGoal) {
           match.rippleNet();
         }
         sawGoal = view.scored;
         match.present(frameSeconds);
+        const pathX = (index: number): number => view.pathX(index);
+        const pathY = (index: number): number => view.pathY(index);
+        const pathZ = (index: number): number => view.pathZ(index);
         dressing.update({
           ballX: ball.xMm / 1000,
           ballY: ball.yMm / 1000,
@@ -154,7 +208,7 @@ async function boot(): Promise<void> {
           curve: view.curve,
           frameSeconds,
           reducedMotion,
-          pathCount: flight.pathCount(),
+          pathCount: view.pathCount,
           pathX,
           pathY,
           pathZ,

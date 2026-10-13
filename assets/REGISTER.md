@@ -10,5 +10,5 @@ Generated at runtime, not stored as files:
 
 | What                 | Where                         | Notes                                   |
 | -------------------- | ----------------------------- | --------------------------------------- |
-| Grass stripe texture | `src/presentation/greybox.ts` | Canvas pixels, no third-party image     |
+| Grass stripe texture | `src/presentation/pitch.ts`   | Canvas pixels, no third-party image     |
 | Crowd blocks         | `src/presentation/greybox.ts` | Instanced boxes, stand-in for the crowd |
