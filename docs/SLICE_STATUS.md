@@ -1,0 +1,19 @@
+# Slice status
+
+The gate in TDD B.15 is not open. Part C is not in progress.
+
+| Step                                                                      | State                                             | Proof                                                                                                                   |
+| ------------------------------------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| S1 Kernel: fixed step, event bus, seeded random, fingerprint, debug panel | In the tree                                       | `tests/sim/s1-determinism.test.ts` runs 10,000 ticks three times                                                        |
+| S2 Greybox stadium, goal, camera                                          | In the tree                                       | `tests/presentation/goal-layout.test.ts` checks 7.32 × 2.44 m. Frame rate on a reference laptop is still a manual check |
+| S3 Ball flight                                                            | In the tree                                       | `tests/sim/ball-flight.test.ts`: placed shots land within 5 cm; full curve bends 1.2 m within 5%                       |
+| S4 Goal collision                                                         | In the tree                                       | `tests/sim/goal-collision.test.ts`: 1,000 shots at 30 m/s never tunnel a post; whole-ball edge cases pass               |
+| S5 Shot model                                                             | Not started                                       |                                                                                                                         |
+| S6 Keeper                                                                 | Not started                                       |                                                                                                                         |
+| S7 CPU personalities                                                      | Not started                                       |                                                                                                                         |
+| S7.5 Monte Carlo conversion sweep                                         | Not started                                       |                                                                                                                         |
+| S8 Shootout rules                                                         | Not started                                       |                                                                                                                         |
+| S9 Juice and replay                                                       | Not started                                       |                                                                                                                         |
+| S10 Audio, HUD, screens                                                   | Not started                                       |                                                                                                                         |
+| S11 Modes and save behaviour                                              | Save envelope exists; modes do not                |                                                                                                                         |
+| S12 Art, tiers, accessibility, telemetry                                  | High/low tier selection exists; the rest does not |                                                                                                                         |
