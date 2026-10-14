@@ -128,7 +128,12 @@ export function runSampledKick(
   const keeper = createKeeperController(tuning, striker, simulation.keeperRecord());
   const cpu = createCpuBrain(
     tuning,
-    { contactTick: () => striker.contactTick(), aimX: () => zoneCentre(sample.zone, tuning).x },
+    {
+      contactTick: () => striker.contactTick(),
+      aimX: () => zoneCentre(sample.zone, tuning).x,
+      power: () => 0,
+      curve: () => 0,
+    },
     simulation.keeperRecord(),
     (zone, reaction) => {
       keeper.commit(zone, reaction);

@@ -1,4 +1,11 @@
-import { copyBody, emptyBody, FixedStepper, type BodySnapshot, type FrameAdvance } from '@/core';
+import {
+  copyBody,
+  emptyBody,
+  FixedStepper,
+  ticksForMilliseconds,
+  type BodySnapshot,
+  type FrameAdvance,
+} from '@/core';
 import { createDefaultTuning, strings } from '@/data';
 import {
   aimOnGoalPlane,
@@ -7,6 +14,8 @@ import {
   createFrameMeter,
   createMatchScene,
   createRenderer,
+  createReplayBuffer,
+  createStingers,
   fillInterpolatedBodies,
 } from '@/presentation';
 import {
@@ -20,7 +29,14 @@ import {
   SaveStore,
   supportsWebGL2,
 } from '@/platform';
-import { bindShotControls, bindShotMeter, hideGate, showGate } from '@/shell';
+import {
+  bindMatchInput,
+  bindScoreboard,
+  bindShotControls,
+  bindShotMeter,
+  hideGate,
+  showGate,
+} from '@/shell';
 import { assembleSlice, createSweepWatch, Simulation, stepSweepWatch, watchLine } from '@/sim';
 
 import './shell/shell.css';
@@ -57,7 +73,10 @@ async function boot(): Promise<void> {
   const simulation = new Simulation(1);
   simulation.stage(tuning);
   const watching = new URLSearchParams(window.location.search).get('watch') === '1';
-  const { shot, actions, keeper, cpu } = assembleSlice(simulation, tuning);
+  const { shot, actions, keeper, cpu, shootout } = assembleSlice(simulation, tuning);
+  if (watching) {
+    shootout.setEngaged(false);
+  }
   const sweepWatch = createSweepWatch();
   if (!watching) {
     cpu.assign({ role: 'keep', personality: 'rookie', difficulty: 'normal' });
@@ -83,20 +102,79 @@ async function boot(): Promise<void> {
   }
   const meter = meterHost instanceof HTMLElement ? bindShotMeter(meterHost) : null;
   let sawGoal = false;
+  simulation.events.on('BallContact', (event) => {
+    const milliseconds =
+      event.contactQuality === 'perfect'
+        ? tuning.juice.hitStopPerfectMs
+        : tuning.juice.hitStopNormalMs;
+    stepper.holdTicks(ticksForMilliseconds(milliseconds));
+    stingers.strike(event.contactQuality === 'perfect');
+  });
   simulation.events.on('BallHitFrame', () => {
     match.pulseFrame();
+    match.pulseShake();
+    stingers.frame();
   });
+  simulation.events.on('KickResolved', (event) => {
+    match.react(event.result.outcome);
+    match.pulseShake();
+    if (event.result.outcome === 'goal') {
+      stingers.net();
+    } else if (event.result.outcome === 'save') {
+      stingers.glove();
+    }
+  });
+  simulation.events.on('ReplayRequested', () => {
+    replay.start();
+    replayLeft = tuning.juice.replayMinS;
+  });
+  simulation.events.on('ShootoutDecided', () => {
+    stingers.whistle();
+  });
+  const inputGate = { humanShoots: true, live: true, replaying: false };
+  const stingers = createStingers();
+  const replay = createReplayBuffer();
+  let replayLeft = 0;
+  const scoreHost = document.querySelector('#scoreboard');
+  const scoreboard =
+    !watching && scoreHost instanceof HTMLElement
+      ? bindScoreboard(scoreHost, () => {
+          shootout.rematch();
+          stingers.whistle();
+        })
+      : null;
+  if (watching && scoreHost instanceof HTMLElement) {
+    scoreHost.hidden = true;
+  }
+  canvas.addEventListener('pointerdown', () => {
+    stingers.unlock();
+  });
+  const matchInput = bindMatchInput(
+    actions,
+    inputGate,
+    (zone) => {
+      keeper.commit(zone, 0);
+    },
+    () => {
+      replayLeft = 0;
+    },
+  );
   if (!watching) {
-    bindShotControls(canvas, actions, (localX, localY, viewWidth, viewHeight, touch) => {
-      const hit = aimOnGoalPlane(match.camera, localX, localY, viewWidth, viewHeight);
-      if (!hit) {
-        return null;
-      }
-      if (!touch) {
-        return hit;
-      }
-      return { x: hit.x, y: hit.y + tuning.shot.aimTouchOffsetM };
-    });
+    bindShotControls(
+      canvas,
+      actions,
+      (localX, localY, viewWidth, viewHeight, touch) => {
+        const hit = aimOnGoalPlane(match.camera, localX, localY, viewWidth, viewHeight);
+        if (!hit) {
+          return null;
+        }
+        if (!touch) {
+          return hit;
+        }
+        return { x: hit.x, y: hit.y + tuning.shot.aimTouchOffsetM };
+      },
+      () => inputGate.humanShoots && inputGate.live,
+    );
   }
   const stepper = new FixedStepper();
   const interpolated = snapshotSlots(simulation.currentBodies());
@@ -125,6 +203,10 @@ async function boot(): Promise<void> {
 
   const loop = new BrowserLoop(stepper, {
     step: () => {
+      matchInput.poll();
+      if (replay.playing()) {
+        return;
+      }
       if (watching) {
         const ballNow = simulation.ballView();
         stepSweepWatch(sweepWatch, tuning, {
@@ -139,6 +221,38 @@ async function boot(): Promise<void> {
         });
       }
       simulation.step();
+      if (!watching) {
+        const picture = shot.view();
+        const hands = keeper.view();
+        replay.capture(
+          simulation.currentBodies(),
+          simulation.ballView(),
+          {
+            aimX: picture.aimX,
+            aimY: picture.aimY,
+            previewX: picture.previewX,
+            previewY: picture.previewY,
+            visible: picture.phase !== 'struck',
+            committed: picture.phase === 'run-up',
+            runUp: picture.runUpProgress,
+            power: picture.power,
+            curve: picture.curve,
+          },
+          {
+            leftX: hands.leftX,
+            leftY: hands.leftY,
+            leftZ: hands.leftZ,
+            rightX: hands.rightX,
+            rightY: hands.rightY,
+            rightZ: hands.rightZ,
+            zone: hands.zone,
+            progress: hands.progress,
+            caught: hands.caught,
+            tell: cpu.view().tell,
+            timing: hands.timing,
+          },
+        );
+      }
     },
     render: (advance: FrameAdvance, frameSeconds: number) => {
       fillInterpolatedBodies(
@@ -158,6 +272,8 @@ async function boot(): Promise<void> {
         committed: aim.phase === 'run-up',
         runUp: aim.runUpProgress,
         reducedMotion,
+        power: aim.power,
+        curve: aim.curve,
       });
       const hands = keeper.view();
       match.setKeeper({
@@ -167,13 +283,22 @@ async function boot(): Promise<void> {
         rightX: hands.rightX,
         rightY: hands.rightY,
         rightZ: hands.rightZ,
+        zone: hands.zone,
+        progress: hands.progress,
+        caught: hands.caught,
       });
       const mind = cpu.view();
       match.setTell(mind.tell);
       if (opponent instanceof HTMLElement) {
-        opponent.hidden = mind.role !== 'keep';
+        opponent.hidden = mind.role === 'idle';
         opponent.textContent = mind.name;
       }
+      const board = shootout.view();
+      inputGate.humanShoots = !watching && board.humanShoots;
+      inputGate.live = !watching && board.live;
+      inputGate.replaying = replay.playing();
+      scoreboard?.render(board);
+      stingers.crowd(board.pressure);
       if (watching && tally instanceof HTMLElement) {
         tally.textContent = watchLine(sweepWatch);
       }
@@ -196,16 +321,61 @@ async function boot(): Promise<void> {
           match.rippleNet();
         }
         sawGoal = view.scored;
-        match.present(frameSeconds);
         const pathX = (index: number): number => view.pathX(index);
         const pathY = (index: number): number => view.pathY(index);
         const pathZ = (index: number): number => view.pathZ(index);
+        const played = replay.playing()
+          ? replay.frame((replay.length() / tuning.juice.replayMinS) * frameSeconds)
+          : null;
+        if (played && replayLeft > 0) {
+          replayLeft -= frameSeconds;
+          match.sync(played.bodies);
+          match.setShot({
+            aimX: played.aimX,
+            aimY: played.aimY,
+            previewX: played.previewX,
+            previewY: played.previewY,
+            visible: played.visible,
+            committed: played.committed,
+            runUp: played.runUp,
+            reducedMotion,
+            power: played.power,
+            curve: played.shotCurve,
+          });
+          match.setKeeper({
+            leftX: played.leftX,
+            leftY: played.leftY,
+            leftZ: played.leftZ,
+            rightX: played.rightX,
+            rightY: played.rightY,
+            rightZ: played.rightZ,
+            zone: played.zone,
+            progress: played.progress,
+            caught: played.caught,
+          });
+          match.setTell(played.tell);
+        } else if (replay.playing()) {
+          replay.stop();
+          shootout.finishReplay();
+          replayLeft = 0;
+        }
+        const spot = tuning.shot.spotDistanceM;
+        const progress = spot <= 0 ? 1 : (spot - view.z) / spot;
+        const decisiveFlight = board.decisive && view.state === 'in-flight';
+        if (reducedMotion) {
+          stepper.setPlaybackScale(decisiveFlight && progress > 0.85 ? 0.7 : 1);
+        } else {
+          stepper.setPlaybackScale(
+            decisiveFlight && progress > 0.62 ? tuning.juice.slowMotionScale : 1,
+          );
+        }
+        match.present(frameSeconds);
         dressing.update({
-          ballX: ball.xMm / 1000,
-          ballY: ball.yMm / 1000,
-          ballZ: ball.zMm / 1000,
-          state: view.state,
-          curve: view.curve,
+          ballX: played ? played.ballX : ball.xMm / 1000,
+          ballY: played ? played.ballY : ball.yMm / 1000,
+          ballZ: played ? played.ballZ : ball.zMm / 1000,
+          state: played ? played.state : view.state,
+          curve: played ? played.curve : view.curve,
           frameSeconds,
           reducedMotion,
           pathCount: view.pathCount,
@@ -213,6 +383,7 @@ async function boot(): Promise<void> {
           pathY,
           pathZ,
         });
+        match.shake(match.camera);
       }
       renderer.render(match.scene, match.camera);
       syncPanel();

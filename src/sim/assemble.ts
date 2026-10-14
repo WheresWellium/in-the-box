@@ -1,6 +1,6 @@
 import type { ShotActions } from '@/core';
 import type { TuningConfig } from '@/data';
-import { createKickResolver } from '@/logic';
+import { createKickResolver, createShootout, type Shootout } from '@/logic';
 
 import { createBallFlightSystem } from './ball-flight';
 import { createCpuBrain, type CpuBrain } from './cpu-brain';
@@ -14,7 +14,13 @@ export function assembleSlice(
   simulation: Simulation,
   tuning: TuningConfig,
   actions?: ShotActions,
-): { shot: ShotModel; actions: ShotActions; keeper: KeeperController; cpu: CpuBrain } {
+): {
+  shot: ShotModel;
+  actions: ShotActions;
+  keeper: KeeperController;
+  cpu: CpuBrain;
+  shootout: Shootout;
+} {
   const shot = actions ? createShotModel(tuning, actions) : createShotModel(tuning);
   const keeper = createKeeperController(tuning, shot, simulation.keeperRecord());
   const cpu = createCpuBrain(
@@ -22,11 +28,14 @@ export function assembleSlice(
     {
       contactTick: () => shot.contactTick(),
       aimX: () => shot.view().aimX,
+      power: () => shot.view().power,
+      curve: () => shot.view().curve,
     },
     simulation.keeperRecord(),
     (zone, reaction) => {
       keeper.commit(zone, reaction);
     },
+    shot.actions,
   );
   simulation.register(shot);
   simulation.register(cpu);
@@ -34,5 +43,21 @@ export function assembleSlice(
   simulation.register(createBallFlightSystem(tuning));
   simulation.register(createGoalCollisionSystem(tuning));
   simulation.register(createKickResolver());
-  return { shot, actions: shot.actions, keeper, cpu };
+  const shootout = createShootout(tuning, {
+    parkBall(): void {
+      simulation.ballRecord().park(tuning.shot.spotDistanceM, tuning.ball.radiusM);
+    },
+    prepare(role, pressure): void {
+      cpu.prepare(role, pressure);
+      shot.actions.aimX = null;
+      shot.actions.aimY = null;
+      shot.actions.nudgeX = 0;
+      shot.actions.nudgeY = 0;
+      shot.actions.powerHeld = false;
+      shot.actions.curveAxis = 0;
+      shot.actions.release = false;
+    },
+  });
+  simulation.register(shootout);
+  return { shot, actions: shot.actions, keeper, cpu, shootout };
 }

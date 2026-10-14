@@ -26,12 +26,16 @@ export function bindShotControls(
   canvas: HTMLCanvasElement,
   actions: ShotActions,
   aimAt: AimAt,
+  enabled: () => boolean = () => true,
 ): void {
   const keys = new Set<string>();
   let keyHold = false;
   let pointerHold = false;
 
   const place = (event: PointerEvent): void => {
+    if (!enabled()) {
+      return;
+    }
     const rect = canvas.getBoundingClientRect();
     const hit = aimAt(
       event.clientX - rect.left,
@@ -48,6 +52,9 @@ export function bindShotControls(
   };
 
   const syncHold = (): void => {
+    if (!enabled()) {
+      return;
+    }
     const held = keyHold || pointerHold;
     if (actions.powerHeld && !held) {
       actions.release = true;
@@ -98,7 +105,7 @@ export function bindShotControls(
   canvas.addEventListener('pointercancel', endPointer);
 
   window.addEventListener('keydown', (event) => {
-    if (event.repeat) {
+    if (!enabled() || event.repeat) {
       return;
     }
     if (event.code === 'Space') {

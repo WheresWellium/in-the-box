@@ -1,4 +1,4 @@
-import type { ActorLabel, BodySnapshot } from '@/core';
+import type { ActorLabel, BodySnapshot, DiveZone, KickOutcome } from '@/core';
 import type { TuningConfig } from '@/data';
 import {
   AmbientLight,
@@ -37,6 +37,8 @@ export interface ShotPicture {
   committed: boolean;
   runUp: number;
   reducedMotion: boolean;
+  power: number;
+  curve: number;
 }
 
 export interface KeeperPicture {
@@ -46,6 +48,9 @@ export interface KeeperPicture {
   rightX: number;
   rightY: number;
   rightZ: number;
+  zone: DiveZone | null;
+  progress: number;
+  caught: boolean;
 }
 
 export interface MatchScene {
@@ -59,6 +64,9 @@ export interface MatchScene {
   setShot(picture: ShotPicture): void;
   setKeeper(picture: KeeperPicture): void;
   setTell(side: 'left' | 'centre' | 'right' | null): void;
+  react(outcome: KickOutcome): void;
+  pulseShake(): void;
+  shake(camera: PerspectiveCamera): void;
 }
 
 export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchScene {
@@ -89,6 +97,8 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
     facing: 'goal',
     role: 'shooter',
     shadows,
+    goalWidth: tuning.pitch.goalWidthM,
+    goalHeight: tuning.pitch.goalHeightM,
   });
   const keeper = createMatchPlayer({
     height: 1.9,
@@ -97,6 +107,8 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
     facing: 'field',
     role: 'keeper',
     shadows,
+    goalWidth: tuning.pitch.goalWidthM,
+    goalHeight: tuning.pitch.goalHeightM,
   });
   actors.set('goal', goal.group);
   actors.set('ball', ball);
@@ -106,6 +118,8 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
   scene.add(goal.group, ball, shooter.group, keeper.group, gloves.left, gloves.right);
   let frameFlash = 0;
   let netRipple = 0;
+  let shakeLeft = 0;
+  let shakeClock = 0;
 
   const camera = new PerspectiveCamera(38, 1, 0.1, 90);
   camera.position.set(1.7, 2.02, tuning.shot.spotDistanceM + 6.4);
@@ -142,6 +156,12 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
       reticleTime += dt;
       const pulse = reducedMotion || !reticleLive ? 1 : 1 + Math.sin(reticleTime * 4.2) * 0.04;
       reticle.group.scale.set(pulse, pulse, 1);
+      shooter.update(dt);
+      keeper.update(dt);
+      if (shakeLeft > 0) {
+        shakeLeft = Math.max(0, shakeLeft - dt / 0.15);
+        shakeClock += dt;
+      }
     },
     setShot(picture: ShotPicture): void {
       reducedMotion = picture.reducedMotion;
@@ -153,7 +173,14 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
       const dy = picture.previewY - picture.aimY;
       reticle.ghost.visible = dx * dx + dy * dy > 0.0025;
       reticle.ghost.position.set(dx, dy, -0.02);
-      shooter.stride(picture.runUp);
+      shooter.aim(picture.aimX, picture.aimY, picture.power, picture.curve);
+      if (picture.visible) {
+        shooter.stride(picture.runUp);
+      } else if (picture.runUp > 0) {
+        shooter.followThrough();
+      } else {
+        shooter.stride(0);
+      }
       const shooterActor = actors.get('shooter');
       if (shooterActor && picture.runUp > 0) {
         const rest = tuning.shot.spotDistanceM + tuning.shot.shooterStandOffM;
@@ -165,6 +192,7 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
     setKeeper(picture: KeeperPicture): void {
       gloves.left.position.set(picture.leftX, picture.leftY, picture.leftZ);
       gloves.right.position.set(picture.rightX, picture.rightY, picture.rightZ);
+      keeper.dive(picture.zone, picture.progress, picture.caught);
       keeper.reach(
         picture.leftX,
         picture.leftY,
@@ -175,23 +203,34 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
       );
     },
     setTell(side: 'left' | 'centre' | 'right' | null): void {
-      const actor = actors.get('keeper');
-      if (!actor || side === null || side === 'centre') {
+      keeper.tell(side);
+    },
+    pulseShake(): void {
+      if (!reducedMotion) {
+        shakeLeft = 1;
+      }
+    },
+    react(outcome: KickOutcome): void {
+      if (outcome === 'goal') {
+        shooter.react('goal');
+        keeper.react('miss');
         return;
       }
-      const lean = side === 'left' ? -0.2 : 0.2;
-      actor.position.x += lean;
-      actor.rotation.z -= lean * 1.4;
-      gloves.left.position.x += lean;
-      gloves.right.position.x += lean;
-      keeper.reach(
-        gloves.left.position.x,
-        gloves.left.position.y,
-        gloves.left.position.z,
-        gloves.right.position.x,
-        gloves.right.position.y,
-        gloves.right.position.z,
-      );
+      if (outcome === 'save') {
+        shooter.react('miss');
+        keeper.react('goal');
+        return;
+      }
+      shooter.react('miss');
+      keeper.react('reset');
+    },
+    shake(camera: PerspectiveCamera): void {
+      if (reducedMotion || shakeLeft <= 0) {
+        return;
+      }
+      const magnitude = shakeLeft * 0.07;
+      camera.position.x += Math.sin(shakeClock * 48) * magnitude;
+      camera.position.y += Math.cos(shakeClock * 36) * magnitude * 0.55;
     },
     sync(bodies: readonly BodySnapshot[]): void {
       for (const body of bodies) {

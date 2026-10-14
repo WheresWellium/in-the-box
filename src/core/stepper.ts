@@ -22,6 +22,7 @@ export class FixedStepper {
   private paused = false;
   private hitStopTicks = 0;
   private debugTimeScale = 1;
+  private playbackScale = 1;
   presentationScale = 1;
 
   get isPaused(): boolean {
@@ -47,6 +48,17 @@ export class FixedStepper {
     this.debugTimeScale = scale;
   }
 
+  /**
+   * Slows how fast live ticks are watched. The ticks themselves do not change.
+   * Presentation scale stays a renderer hint and does not affect this.
+   */
+  setPlaybackScale(scale: number): void {
+    if (!Number.isFinite(scale) || scale <= 0 || scale > 1) {
+      throw new Error(`Playback scale must be in (0, 1]: ${String(scale)}`);
+    }
+    this.playbackScale = scale;
+  }
+
   /** Hold the simulation for a fixed number of ticks. Same count on every machine. */
   holdTicks(count: number): void {
     if (!Number.isInteger(count) || count < 0) {
@@ -60,7 +72,8 @@ export class FixedStepper {
       return { simTicks: 0, alpha: this.alpha(), frozen: this.hitStopTicks > 0 };
     }
     if (frameSeconds > 0 && Number.isFinite(frameSeconds)) {
-      this.accumulatorTicks += (frameSeconds * this.debugTimeScale) / SIM_DT_SECONDS;
+      this.accumulatorTicks +=
+        (frameSeconds * this.debugTimeScale * this.playbackScale) / SIM_DT_SECONDS;
     }
     let simTicks = 0;
     let consumed = 0;

@@ -9,3 +9,5 @@ export {
   type ShotMeterFrame,
 } from './shot-meter';
 export { describeStrike } from './strike-copy';
+export { bindScoreboard, type ScoreMark } from './scoreboard';
+export { bindMatchInput, type MatchGate } from './match-input';

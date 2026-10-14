@@ -1,0 +1,170 @@
+import type { KickOutcome, PressureLevel, ShotResult, Side, System } from '@/core';
+import type { TuningConfig } from '@/data';
+
+import { applyKick, openingLine, type KickMark, type ShootoutLine } from './shootout-rules';
+
+export interface ShootoutReset {
+  parkBall(): void;
+  prepare(role: 'idle' | 'keep' | 'shoot', pressure: PressureLevel): void;
+}
+
+/** What the scoreboard and the controls may read. */
+export interface ShootoutView {
+  scoreA: number;
+  scoreB: number;
+  marksA: readonly KickMark[];
+  marksB: readonly KickMark[];
+  suddenDeath: boolean;
+  suddenRounds: number;
+  next: Side | null;
+  winner: Side | 'draw' | null;
+  pressure: PressureLevel;
+  decisive: boolean;
+  /** Side A is the human. They shoot when this is true. */
+  humanShoots: boolean;
+  /** Accept a new shot or a new dive. */
+  live: boolean;
+  replaying: boolean;
+  call: KickOutcome | null;
+}
+
+export interface Shootout extends System {
+  view(): ShootoutView;
+  /** Ignore kick results. The sweep viewer uses this. */
+  setEngaged(engaged: boolean): void;
+  rematch(): void;
+  finishReplay(): void;
+}
+
+/**
+ * Order 8. Best of five, early finish, sudden death (TDD B.7).
+ * Side A is the human. They shoot, then the CPU shoots back.
+ */
+export function createShootout(tuning: TuningConfig, reset: ShootoutReset): Shootout {
+  const kicksPerSide = tuning.rules.kicksPerSide;
+  const suddenDeathCap = tuning.rules.suddenDeathCap;
+  let engaged = true;
+  let listening = false;
+  let pending: ShotResult | null = null;
+  let replayHold = false;
+  let replayDone = false;
+  let restart = false;
+  let line: ShootoutLine = openingLine(kicksPerSide);
+  let call: KickOutcome | null = null;
+
+  return {
+    name: 'shootout-state-machine',
+    order: 8,
+    setEngaged(value: boolean): void {
+      engaged = value;
+    },
+    rematch(): void {
+      line = openingLine(kicksPerSide);
+      call = null;
+      pending = null;
+      replayHold = false;
+      replayDone = false;
+      restart = true;
+    },
+    finishReplay(): void {
+      replayDone = true;
+    },
+    view(): ShootoutView {
+      const open = line.winner === null && !replayHold;
+      return {
+        scoreA: line.scoreA,
+        scoreB: line.scoreB,
+        marksA: line.marksA,
+        marksB: line.marksB,
+        suddenDeath: line.suddenDeath,
+        suddenRounds: line.suddenRounds,
+        next: line.next,
+        winner: line.winner,
+        pressure: line.pressure,
+        decisive: line.decisive,
+        humanShoots: line.next === 'A' && open,
+        live: engaged && open,
+        replaying: replayHold,
+        call,
+      };
+    },
+    update(context): void {
+      if (!listening) {
+        listening = true;
+        context.events.on('KickResolved', (event) => {
+          if (engaged) {
+            pending = event.result;
+          }
+        });
+      }
+      if (!engaged) {
+        return;
+      }
+      if (restart) {
+        restart = false;
+        beginNext();
+        return;
+      }
+      if (replayHold) {
+        if (!replayDone) {
+          return;
+        }
+        replayHold = false;
+        replayDone = false;
+        beginNext();
+        return;
+      }
+      if (!pending) {
+        return;
+      }
+      const result = pending;
+      pending = null;
+      call = result.outcome;
+      const before = line;
+      line = applyKick(line, result.outcome === 'goal', kicksPerSide, suddenDeathCap);
+      context.events.publish({
+        type: 'RoundAdvanced',
+        round: line.takenA + line.takenB,
+        scoreA: line.scoreA,
+        scoreB: line.scoreB,
+        kicksRemainingA: Math.max(0, kicksPerSide - line.takenA),
+        kicksRemainingB: Math.max(0, kicksPerSide - line.takenB),
+      });
+      if (before.pressure !== line.pressure) {
+        context.events.publish({ type: 'PressureChanged', level: line.pressure });
+      }
+      if (line.winner) {
+        context.events.publish({
+          type: 'ShootoutDecided',
+          winner: line.winner,
+          scoreA: line.scoreA,
+          scoreB: line.scoreB,
+          suddenDeath: line.suddenDeath,
+        });
+      }
+      if (before.decisive || result.spectacular || line.winner !== null) {
+        reset.prepare('idle', line.pressure);
+        context.events.publish({
+          type: 'ReplayRequested',
+          decisive: before.decisive || line.winner !== null,
+        });
+        replayHold = true;
+        return;
+      }
+      beginNext();
+    },
+  };
+
+  function beginNext(): void {
+    reset.parkBall();
+    if (line.next === 'A') {
+      reset.prepare('keep', line.pressure);
+      return;
+    }
+    if (line.next === 'B') {
+      reset.prepare('shoot', line.pressure);
+      return;
+    }
+    reset.prepare('idle', line.pressure);
+  }
+}

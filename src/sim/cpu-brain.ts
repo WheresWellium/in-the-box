@@ -6,7 +6,9 @@ import {
   type KeeperRecord,
   type PressureLevel,
   type SeededRng,
+  type ShotActions,
   type System,
+  type TickContext,
   type TimingGrade,
 } from '@/core';
 import {
@@ -20,6 +22,7 @@ import {
   type TuningConfig,
 } from '@/data';
 
+import { zoneCentre } from './keeper-zones';
 import { ticksForSeconds } from './shot-grade';
 
 export type CpuRole = 'idle' | 'keep' | 'shoot';
@@ -55,12 +58,16 @@ export interface CpuView {
 
 export interface CpuBrain extends System {
   assign(assignment: CpuAssignment): void;
+  /** Next kick. Keeps the personality and the memory of earlier aims. */
+  prepare(role: CpuRole, pressure: PressureLevel): void;
   view(): CpuView;
 }
 
 interface PitchView {
   contactTick(): number | null;
   aimX(): number;
+  power(): number;
+  curve(): number;
 }
 
 interface DiveCommit {
@@ -76,6 +83,7 @@ export function createCpuBrain(
   pitch: PitchView,
   record: KeeperRecord,
   commit: DiveCommit,
+  actions?: ShotActions,
 ): CpuBrain {
   let role: CpuRole = 'idle';
   let personality: PersonalityId = 'rookie';
@@ -86,7 +94,49 @@ export function createCpuBrain(
   let plan: DivePlan | null = null;
   let tellNow: TellSide | null = null;
   let aimAtLock = 0;
+  let shotPlan: ShotPlan | null = null;
+  let shotLive = false;
   const memory: TellSide[] = [];
+
+  function driveShot(context: TickContext): void {
+    if (!actions) {
+      return;
+    }
+    if (pitch.contactTick() !== null) {
+      shotLive = true;
+      actions.powerHeld = false;
+      actions.release = false;
+      actions.curveAxis = 0;
+      return;
+    }
+    if (shotLive || shotPlan === null) {
+      shotPlan = planShot(personalityById(personality), context.rng);
+      shotLive = false;
+    }
+    const planned = shotPlan;
+    const centre = zoneCentre(planned.zone, tuning);
+    actions.aimX = centre.x;
+    actions.aimY = centre.y;
+    const powerReady =
+      planned.power >= 0.99 ? pitch.power() >= 0.99 : pitch.power() + 0.02 >= planned.power;
+    if (powerReady) {
+      actions.powerHeld = false;
+      actions.curveAxis = 0;
+      actions.release = true;
+      return;
+    }
+    actions.powerHeld = true;
+    actions.release = false;
+    if (pitch.curve() < planned.curve - 0.04) {
+      actions.curveAxis = 1;
+      return;
+    }
+    if (pitch.curve() > planned.curve + 0.04) {
+      actions.curveAxis = -1;
+      return;
+    }
+    actions.curveAxis = 0;
+  }
 
   return {
     name: 'cpu-brain',
@@ -100,9 +150,25 @@ export function createCpuBrain(
       wasLocked = false;
       plan = null;
       tellNow = null;
+      shotPlan = null;
+      shotLive = false;
       memory.length = 0;
     },
+    prepare(nextRole, nextPressure): void {
+      role = nextRole;
+      pressure = nextPressure;
+      decided = false;
+      wasLocked = false;
+      plan = null;
+      tellNow = null;
+      shotPlan = null;
+      shotLive = false;
+    },
     update(context): void {
+      if (role === 'shoot') {
+        driveShot(context);
+        return;
+      }
       if (role !== 'keep') {
         return;
       }

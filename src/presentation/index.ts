@@ -11,3 +11,10 @@ export { layoutGoal, type GoalLayout } from './goal-layout';
 export { createMatchScene, type MatchScene } from './greybox';
 export { bindWebglContext, createRenderer, type RenderOptions } from './renderer';
 export { fillInterpolatedBodies } from './sample-view';
+export {
+  createReplayBuffer,
+  type ReplayKeeper,
+  type ReplaySample,
+  type ReplayShot,
+} from './replay-buffer';
+export { createStingers, type Stingers } from './stingers';

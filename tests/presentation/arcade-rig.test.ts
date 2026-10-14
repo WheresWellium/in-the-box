@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { Vector3 } from 'three';
+
+import { CLIP_MARKERS, createMatchPlayer } from '@/presentation/players';
+
+describe('arcade rig', () => {
+  it('puts the strike on the contact tick and the dive at full stretch', () => {
+    expect(CLIP_MARKERS.strikeContact * 60).toBe(42);
+    expect(CLIP_MARKERS.fullStretch).toBe(0.45);
+    expect(CLIP_MARKERS.diveCommit).toBe(0);
+    expect(CLIP_MARKERS.tellStart).toBe(0);
+    expect(CLIP_MARKERS.catchAttach).toBe(0.2);
+  });
+
+  it('reaches each dive zone with the hands', () => {
+    const player = figure('field');
+    const hand = new Vector3();
+    const zones = [
+      'low-left',
+      'high-left',
+      'low-centre',
+      'high-centre',
+      'low-right',
+      'high-right',
+    ] as const;
+    for (const zone of zones) {
+      const centre = point(zone);
+      const sign = centre.x === 0 ? 0 : centre.x > 0 ? 1 : -1;
+      player.group.position.set(sign * 0.7, 0, 0);
+      player.dive(zone, 1, false);
+      player.update(0);
+      const target = new Vector3(centre.x, centre.y, 0.3);
+      player.handWorld('L', hand);
+      const left = hand.distanceTo(target);
+      player.handWorld('R', hand);
+      const right = hand.distanceTo(target);
+      expect(Math.min(left, right), zone).toBeLessThan(0.35);
+    }
+  });
+
+  it('plants the kicking foot toward the ball at contact', () => {
+    const player = figure('goal');
+    player.stride(1);
+    player.update(0);
+    const foot = new Vector3();
+    const hips = new Vector3();
+    player.group.updateMatrixWorld(true);
+    player.footWorld(foot);
+    hips.setFromMatrixPosition(player.group.matrixWorld);
+    hips.y = 1;
+    expect(foot.z).toBeLessThan(hips.z);
+  });
+});
+
+function figure(facing: 'goal' | 'field') {
+  return createMatchPlayer({
+    height: 1.84,
+    shirt: '#d23a2e',
+    hair: '#2a1c14',
+    facing,
+    role: facing === 'goal' ? 'shooter' : 'keeper',
+    shadows: false,
+    goalWidth: 7.32,
+    goalHeight: 2.44,
+  });
+}
+
+function point(
+  zone: 'low-left' | 'high-left' | 'low-centre' | 'high-centre' | 'low-right' | 'high-right',
+) {
+  const column = 7.32 / 3;
+  const low = 2.44 * 0.25;
+  const high = 2.44 * 0.75;
+  switch (zone) {
+    case 'low-left':
+      return { x: -column, y: low };
+    case 'high-left':
+      return { x: -column, y: high };
+    case 'low-centre':
+      return { x: 0, y: low };
+    case 'high-centre':
+      return { x: 0, y: high };
+    case 'low-right':
+      return { x: column, y: low };
+    case 'high-right':
+      return { x: column, y: high };
+    default: {
+      const never: never = zone;
+      return never;
+    }
+  }
+}
