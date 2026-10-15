@@ -1,9 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 
-import { CLIP_MARKERS, createMatchPlayer } from '@/presentation/players';
+import { CLIP_MARKERS, createMatchPlayer, loadFoxCaptain } from '@/presentation/players';
+
+const foxPath = fileURLToPath(new URL('../../assets/characters/fox-captain.glb', import.meta.url));
 
 describe('arcade rig', () => {
+  beforeAll(async () => {
+    const file = readFileSync(foxPath);
+    const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+    await loadFoxCaptain(bytes);
+  });
+
   it('puts the strike on the contact tick and the dive at full stretch', () => {
     expect(CLIP_MARKERS.strikeContact * 60).toBe(42);
     expect(CLIP_MARKERS.fullStretch).toBe(0.45);

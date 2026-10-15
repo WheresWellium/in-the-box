@@ -14,6 +14,7 @@ import {
   createFrameMeter,
   createMatchScene,
   createRenderer,
+  loadFoxCaptain,
   createReplayBuffer,
   createStingers,
   fillInterpolatedBodies,
@@ -69,6 +70,7 @@ async function boot(): Promise<void> {
     shadows: detailed,
     pixelRatio: pixelRatioFor(tier, window.devicePixelRatio),
   });
+  await loadFoxCaptain();
   const match = createMatchScene(tuning, detailed);
   const simulation = new Simulation(1);
   simulation.stage(tuning);

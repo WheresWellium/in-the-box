@@ -1,30 +1,29 @@
 import type { DiveZone } from '@/core';
+import { GLTFLoader, type GLTFLoaderPlugin } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import {
   AnimationClip,
   AnimationMixer,
-  Bone,
-  BufferGeometry,
   CanvasTexture,
-  Color,
-  CylinderGeometry,
-  Float32BufferAttribute,
+  DataTexture,
   Group,
   LoopOnce,
   LoopRepeat,
+  Material,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
-  MeshStandardMaterial,
+  MeshPhysicalMaterial,
   PlaneGeometry,
   Quaternion,
   QuaternionKeyframeTrack,
-  VectorKeyframeTrack,
-  SkinnedMesh,
-  Skeleton,
-  SphereGeometry,
   SRGBColorSpace,
-  Uint16BufferAttribute,
   Vector3,
+  VectorKeyframeTrack,
+  type Object3D,
 } from 'three';
+
+import foxCaptainUrl from '../../assets/characters/fox-captain.glb?url';
 
 export const CLIP_MARKERS = {
   strikeContact: 0.7,
@@ -34,11 +33,25 @@ export const CLIP_MARKERS = {
   catchAttach: 0.2,
 } as const;
 
-const UPPER = 0.46;
-const FORE = 0.42;
-const THIGH = 0.44;
-const SHIN = 0.42;
+/** Standing height of the packed fox at the file's 0.01 scale, in metres. */
+const FOX_HEIGHT_M = 1.635;
+const KICK_CONTACT_S = 13 / 24;
+const KICK_FOLLOW_S = 27 / 24;
+const WAVE_START_S = 12 / 24;
+const WAVE_END_S = 43 / 24;
 const SIDESTEP = 0.7;
+const HIP_SLIDE_X = 0.88;
+const HIP_LERP_Y = 0.92;
+const HIP_LERP_Z = 0.8;
+
+const DIVE_ZONES: readonly DiveZone[] = [
+  'low-left',
+  'high-left',
+  'low-centre',
+  'high-centre',
+  'low-right',
+  'high-right',
+];
 
 export interface MatchPlayer {
   readonly group: Group;
@@ -61,29 +74,83 @@ export interface MatchPlayer {
   footWorld(out: Vector3): void;
 }
 
-let sharedClips: AnimationClip[] | null = null;
-
-/**
- * Both heroes share one clip library. Tracks are names, not bone objects,
- * and the rest pose is identical before either figure is scaled.
- */
-function clipLibrary(rig: Rig, goalWidth: number, goalHeight: number): AnimationClip[] {
-  if (sharedClips) {
-    return sharedClips;
-  }
-  sharedClips = buildClips(rig, goalWidth, goalHeight).map((clip) => clip.optimize());
-  return sharedClips;
+interface FoxTemplate {
+  model: Object3D;
+  kick: AnimationClip;
+  wave: AnimationClip;
 }
 
-const downAxis = new Vector3(0, -1, 0);
-const scratch = new Vector3();
-const parentQuat = new Quaternion();
-const aimQuat = new Quaternion();
+interface TrackSamples {
+  quaternion: number[];
+  position: number[];
+}
+
+interface ProbeRig {
+  model: Object3D;
+  hips: Object3D;
+  spine: Object3D;
+  upperL: Object3D;
+  upperR: Object3D;
+  foreL: Object3D;
+  foreR: Object3D;
+  upperLenL: number;
+  foreLenL: number;
+  upperLenR: number;
+  foreLenR: number;
+  rest: Map<Object3D, Quaternion>;
+  places: Map<Object3D, Vector3>;
+}
+
+interface FoxBones {
+  chest: Object3D;
+  handL: Object3D;
+  handR: Object3D;
+  footR: Object3D;
+}
+
+let template: FoxTemplate | null = null;
+let loading: Promise<void> | null = null;
+let authoredClips: AnimationClip[] | null = null;
+const proceduralClips = new Map<string, AnimationClip[]>();
 
 /**
- * One arcade skeleton for both players. Feet stay on the group origin,
- * which is where the simulation puts them. Clips are in-place.
+ * Mixamo's bone axis is local +Y. The old arcade skeleton pointed down -Y.
  */
+const downAxis = new Vector3(0, 1, 0);
+const aimScratch = new Vector3();
+const parentQuat = new Quaternion();
+const aimQuat = new Quaternion();
+const hipOrigin = new Vector3();
+const hipWorld = new Vector3();
+const handNow = new Vector3();
+const axisX = new Vector3(1, 0, 0);
+const axisY = new Vector3(0, 1, 0);
+const axisZ = new Vector3(0, 0, 1);
+const layerQuat = new Quaternion();
+
+/**
+ * Loads the packed fox once. Tests pass the file bytes because Node cannot
+ * decode the JPEG; the browser loads the real texture from the bundled URL.
+ */
+export async function loadFoxCaptain(bytes?: ArrayBuffer): Promise<void> {
+  if (template) {
+    return;
+  }
+  if (loading) {
+    await loading;
+    return;
+  }
+  loading = readFox(bytes)
+    .then((loaded) => {
+      template = loaded;
+    })
+    .catch((error: unknown) => {
+      loading = null;
+      throw error;
+    });
+  await loading;
+}
+
 export function createMatchPlayer(options: {
   height: number;
   shirt: string;
@@ -94,18 +161,19 @@ export function createMatchPlayer(options: {
   goalWidth: number;
   goalHeight: number;
 }): MatchPlayer {
+  const fox = requireFox();
   const group = new Group();
   const visual = new Group();
   if (options.facing === 'goal') {
     visual.rotation.y = Math.PI;
   }
   group.add(visual);
-  const rig = buildRig(options);
-  const clips = clipLibrary(rig, options.goalWidth, options.goalHeight);
-  rig.root.scale.setScalar(options.height / 1.84);
-  visual.add(rig.root);
 
-  const mixer = new AnimationMixer(rig.mesh);
+  const model = cloneSkeleton(fox.model);
+  model.scale.multiplyScalar(options.height / FOX_HEIGHT_M);
+  const bones = dressFox(model, options.shadows, options.role);
+  const clips = clipsFor(options.height, options.goalWidth, options.goalHeight);
+  const mixer = new AnimationMixer(model);
   const actions = new Map(
     clips.map((clip) => {
       const action = mixer.clipAction(clip);
@@ -122,12 +190,16 @@ export function createMatchPlayer(options: {
   let tellSide: 'left' | 'centre' | 'right' | null = null;
   let reaction: 'goal' | 'miss' | null = null;
   let reactionTime = 0;
+  const gloveL = new Vector3();
+  const gloveR = new Vector3();
+  let gloves = false;
 
   const player: MatchPlayer = {
     group,
     reach(leftX, leftY, leftZ, rightX, rightY, rightZ): void {
-      nudgeHand(rig.handL, leftX, leftY, leftZ);
-      nudgeHand(rig.handR, rightX, rightY, rightZ);
+      gloveL.set(leftX, leftY, leftZ);
+      gloveR.set(rightX, rightY, rightZ);
+      gloves = true;
     },
     stride(progress: number): void {
       reaction = null;
@@ -194,17 +266,27 @@ export function createMatchPlayer(options: {
       } else {
         mixer.update(seconds);
       }
-      applyLayers(rig, aimX, aimY, power, curve, tellSide);
+      applyLayers(bones.chest, aimX, aimY, power, curve, tellSide);
+      if (gloves) {
+        nudgeHand(bones.handL, gloveL.x, gloveL.y, gloveL.z);
+        nudgeHand(bones.handR, gloveR.x, gloveR.y, gloveR.z);
+      }
     },
     handWorld(side: 'L' | 'R', out: Vector3): void {
-      const bone = side === 'L' ? rig.handL : rig.handR;
+      const bone = side === 'L' ? bones.handL : bones.handR;
       bone.getWorldPosition(out);
     },
     footWorld(out: Vector3): void {
-      rig.footR.getWorldPosition(out);
+      bones.footR.getWorldPosition(out);
     },
   };
+
+  play('idle', true);
   player.update(0);
+  if (options.role === 'shooter') {
+    bones.chest.add(createNumberPlate(bones.chest));
+  }
+  visual.add(model);
   return player;
 
   function play(name: string, loop: boolean): void {
@@ -238,7 +320,11 @@ export function createMatchPlayer(options: {
       return;
     }
     if (clip !== name) {
-      holdOnly(name);
+      for (const [key, action] of actions) {
+        if (key !== name) {
+          action.stop();
+        }
+      }
       next.reset();
       next.setLoop(LoopOnce, 1);
       next.play();
@@ -246,309 +332,195 @@ export function createMatchPlayer(options: {
     }
     scrub = time;
   }
+}
 
-  function holdOnly(name: string): void {
-    for (const [key, action] of actions) {
-      if (key !== name) {
-        action.stop();
-      }
+async function readFox(bytes: ArrayBuffer | undefined): Promise<FoxTemplate> {
+  const loader = new GLTFLoader();
+  if (typeof document === 'undefined') {
+    loader.register((): GLTFLoaderPlugin => ({
+      name: 'node-jpeg-stand-in',
+      loadTexture(): Promise<DataTexture> {
+        const texture = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+        texture.colorSpace = SRGBColorSpace;
+        texture.needsUpdate = true;
+        return Promise.resolve(texture);
+      },
+    }));
+  }
+  const gltf = bytes ? await loader.parseAsync(bytes, '') : await loader.loadAsync(foxCaptainUrl);
+  const model = gltf.scene.getObjectByName('target_character');
+  const kick = gltf.animations.find((clip) => clip.name === 'Kick_a_Soccer_Ball');
+  const wave = gltf.animations.find((clip) => clip.name === 'Big_Wave_Hello');
+  if (!model || !kick || !wave) {
+    throw new Error('Fox captain is missing its rig or kick and wave clips');
+  }
+  calmLoadedMaterial(model);
+  return { model, kick, wave };
+}
+
+function calmLoadedMaterial(model: Object3D): void {
+  const mesh = namedMesh(model);
+  calmFoxMaterial(mesh.material);
+}
+
+function isMesh(object: Object3D): object is Mesh {
+  return object instanceof Mesh;
+}
+
+function namedMesh(model: Object3D): Mesh {
+  const mesh = model.getObjectByName('char1');
+  if (!mesh || !isMesh(mesh)) {
+    throw new Error('Fox captain mesh is missing');
+  }
+  return mesh;
+}
+
+function requireFox(): FoxTemplate {
+  if (!template) {
+    throw new Error('loadFoxCaptain() must be called before createMatchPlayer()');
+  }
+  return template;
+}
+
+function calmFoxMaterial(material: Material | Material[]): void {
+  const list = Array.isArray(material) ? material : [material];
+  for (const entry of list) {
+    if (!(entry instanceof MeshPhysicalMaterial)) {
+      continue;
     }
+    if (entry.emissiveMap && entry.emissiveMap !== entry.map) {
+      entry.emissiveMap.dispose();
+    }
+    entry.emissive.set(0x000000);
+    entry.emissiveIntensity = 0;
+    entry.emissiveMap = null;
+    entry.metalness = 0;
+    entry.roughness = 0.58;
+    entry.specularIntensity = 0.15;
+    entry.specularColor.set(0xffffff);
   }
 }
 
-interface Rig {
-  root: Group;
-  mesh: SkinnedMesh;
-  chest: Bone;
-  spine: Bone;
-  handL: Bone;
-  handR: Bone;
-  footR: Bone;
-  upperL: Bone;
-  upperR: Bone;
-  foreL: Bone;
-  foreR: Bone;
-  thighL: Bone;
-  thighR: Bone;
-  hips: Bone;
-  rest: Map<Bone, Quaternion>;
-  places: Map<Bone, Vector3>;
-}
-
-function buildRig(options: {
-  shirt: string;
-  hair: string;
-  role: 'shooter' | 'keeper';
-  shadows: boolean;
-}): Rig {
-  const root = new Group();
-  const bones: Bone[] = [];
-  const named = new Map<string, Bone>();
-  const add = (name: string, parent: Bone | Group, x: number, y: number, z: number): Bone => {
-    const bone = new Bone();
-    bone.name = name;
-    bone.position.set(x, y, z);
-    parent.add(bone);
-    bones.push(bone);
-    named.set(name, bone);
-    return bone;
-  };
-  const hips = add('hips', root, 0, 0.96, 0);
-  const spine = add('spine', hips, 0, 0.14, 0);
-  const spine2 = add('spine2', spine, 0, 0.16, 0);
-  const chest = add('chest', spine2, 0, 0.16, 0);
-  const neck = add('neck', chest, 0, 0.2, 0);
-  add('head', neck, 0, 0.02, 0);
-  const clavicleL = add('clavicleL', chest, -0.1, 0.12, 0);
-  const upperL = add('upperArmL', clavicleL, -0.12, 0, 0);
-  const foreL = add('forearmL', upperL, 0, -UPPER, 0);
-  const handL = add('handL', foreL, 0, -FORE, 0);
-  const clavicleR = add('clavicleR', chest, 0.1, 0.12, 0);
-  const upperR = add('upperArmR', clavicleR, 0.12, 0, 0);
-  const foreR = add('forearmR', upperR, 0, -UPPER, 0);
-  const handR = add('handR', foreR, 0, -FORE, 0);
-  const thighL = add('thighL', hips, -0.1, -0.04, 0);
-  const shinL = add('shinL', thighL, 0, -THIGH, 0);
-  add('footL', shinL, 0, -SHIN, 0.02);
-  const thighR = add('thighR', hips, 0.1, -0.04, 0);
-  const shinR = add('shinR', thighR, 0, -THIGH, 0);
-  const footR = add('footR', shinR, 0, -SHIN, 0.02);
-
-  poseArms(upperL, foreL, -1);
-  poseArms(upperR, foreR, 1);
-  root.updateMatrixWorld(true);
-
-  const shirt = new Color(options.shirt);
-  const hair = new Color(options.hair);
-  const skin = new Color('#e4b48c');
-  const shorts = new Color('#1b2430');
-  const boot = new Color('#1a1208');
-  const sock = new Color('#f4efe4');
-  const geometry = new BufferGeometry();
-  const positions: number[] = [];
-  const colors: number[] = [];
-  const index: number[] = [];
-  const skinIndex: number[] = [];
-  const skinWeight: number[] = [];
-  const vertex = new Vector3();
-  const skinPart = (
-    bone: Bone,
-    geometryPart: BufferGeometry,
-    color: Color,
-    parent: Bone | null,
-    child: Bone | null,
-    length: number,
-  ): void => {
-    const boneIndex = bones.indexOf(bone);
-    const parentIndex = parent ? bones.indexOf(parent) : boneIndex;
-    const childIndex = child ? bones.indexOf(child) : boneIndex;
-    const position = geometryPart.getAttribute('position');
-    const partIndex = geometryPart.getIndex();
-    const base = positions.length / 3;
-    for (let point = 0; point < position.count; point += 1) {
-      vertex.fromBufferAttribute(position, point);
-      const along = length <= 0 ? 1 : clamp01(-vertex.y / length);
-      const primary = boneIndex;
-      let secondary = boneIndex;
-      let primaryWeight = 1;
-      if (length <= 0 && parent) {
-        primaryWeight = 0.5;
-        secondary = parentIndex;
-      } else if (parent && along < 0.3) {
-        const blend = along / 0.3;
-        primaryWeight = 0.28 + 0.72 * blend;
-        secondary = parentIndex;
-      } else if (child && along > 0.7) {
-        const blend = (along - 0.7) / 0.3;
-        primaryWeight = 1 - 0.72 * Math.min(1, blend);
-        secondary = childIndex;
-      }
-      vertex.applyMatrix4(bone.matrixWorld);
-      positions.push(vertex.x, vertex.y, vertex.z);
-      colors.push(color.r, color.g, color.b);
-      skinIndex.push(primary, secondary, 0, 0);
-      skinWeight.push(primaryWeight, 1 - primaryWeight, 0, 0);
-    }
-    if (!partIndex) {
-      return;
-    }
-    for (let cursor = 0; cursor < partIndex.count; cursor += 1) {
-      index.push(base + partIndex.getX(cursor));
-    }
-  };
-  const limb = (
-    bone: Bone,
-    parent: Bone | null,
-    child: Bone | null,
-    radiusTop: number,
-    radiusBottom: number,
-    length: number,
-    color: Color,
-    overlap: number,
-  ): void => {
-    const cylinder = new CylinderGeometry(radiusTop, radiusBottom, length + overlap * 2, 12);
-    cylinder.translate(0, -(length / 2) + overlap, 0);
-    skinPart(bone, cylinder, color, parent, child, length);
-  };
-  const joint = (bone: Bone, other: Bone, radius: number, color: Color): void => {
-    const sphere = new SphereGeometry(radius, 10, 8);
-    skinPart(bone, sphere, color, other, null, 0);
-  };
-  limb(hips, null, spine, 0.18, 0.16, 0.22, shorts, 0.04);
-  limb(spine, hips, spine2, 0.15, 0.155, 0.16, shirt, 0.05);
-  limb(spine2, spine, chest, 0.16, 0.2, 0.16, shirt, 0.05);
-  limb(chest, spine2, neck, 0.23, 0.18, 0.24, shirt, 0.05);
-  limb(neck, chest, named.get('head') ?? neck, 0.09, 0.075, 0.14, skin, 0.07);
-  const skull = new SphereGeometry(0.125, 14, 12);
-  skull.translate(0, 0.02, 0);
-  const head = named.get('head');
-  if (!head) {
-    throw new Error('The head bone is missing');
-  }
-  skinPart(head, skull, skin, neck, null, 0);
-  const cap = new SphereGeometry(0.13, 14, 10);
-  cap.scale(1.02, 0.62, 1.05);
-  cap.translate(0, 0.14, -0.02);
-  skinPart(head, cap, hair, null, null, 0);
-  joint(upperL, chest, 0.085, shirt);
-  joint(upperR, chest, 0.085, shirt);
-  limb(upperL, chest, foreL, 0.09, 0.07, UPPER, shirt, 0.16);
-  limb(foreL, upperL, handL, 0.068, 0.052, FORE, skin, 0.08);
-  limb(upperR, chest, foreR, 0.09, 0.07, UPPER, shirt, 0.16);
-  limb(foreR, upperR, handR, 0.068, 0.052, FORE, skin, 0.08);
-  joint(foreL, handL, 0.048, skin);
-  joint(foreR, handR, 0.048, skin);
-  const gloveL = new SphereGeometry(0.07, 10, 8);
-  skinPart(handL, gloveL, sock, foreL, null, 0);
-  const gloveR = new SphereGeometry(0.07, 10, 8);
-  skinPart(handR, gloveR, sock, foreR, null, 0);
-  limb(thighL, hips, shinL, 0.11, 0.075, THIGH, shorts, 0.12);
-  limb(shinL, thighL, named.get('footL') ?? shinL, 0.07, 0.05, SHIN, sock, 0.07);
-  limb(thighR, hips, shinR, 0.11, 0.075, THIGH, shorts, 0.12);
-  limb(shinR, thighR, footR, 0.07, 0.05, SHIN, sock, 0.07);
-  joint(shinL, thighL, 0.09, skin);
-  joint(shinR, thighR, 0.09, skin);
-  const bootGeo = new SphereGeometry(0.075, 10, 8);
-  bootGeo.scale(1, 0.5, 1.6);
-  bootGeo.translate(0, -0.02, 0.07);
-  const footL = named.get('footL');
-  if (!footL) {
-    throw new Error('The foot bone is missing');
-  }
-  skinPart(footL, bootGeo, boot, shinL, null, 0);
-  const bootGeoR = bootGeo.clone();
-  skinPart(footR, bootGeoR, boot, shinR, null, 0);
-
-  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
-  geometry.setAttribute('skinIndex', new Uint16BufferAttribute(skinIndex, 4));
-  geometry.setAttribute('skinWeight', new Float32BufferAttribute(skinWeight, 4));
-  geometry.setIndex(index);
-  geometry.computeVertexNormals();
-  const mesh = new SkinnedMesh(
-    geometry,
-    new MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.02 }),
-  );
-  mesh.castShadow = options.shadows;
-  root.add(mesh);
-  mesh.add(hips);
-  root.updateMatrixWorld(true);
-  const skeleton = new Skeleton(bones);
-  mesh.bind(skeleton);
-  if (options.role === 'shooter') {
-    chest.add(numberPlate());
-  }
-  const rest = new Map<Bone, Quaternion>();
-  const places = new Map<Bone, Vector3>();
-  for (const bone of bones) {
-    rest.set(bone, bone.quaternion.clone());
-    places.set(bone, bone.position.clone());
+function dressFox(model: Object3D, shadows: boolean, role: 'shooter' | 'keeper'): FoxBones {
+  const mesh = namedMesh(model);
+  mesh.frustumCulled = false;
+  mesh.castShadow = shadows;
+  mesh.receiveShadow = shadows;
+  if (role === 'keeper') {
+    tintKeeper(mesh);
   }
   return {
-    root,
-    mesh,
-    chest,
-    spine,
-    handL,
-    handR,
-    footR,
-    upperL,
-    upperR,
-    foreL,
-    foreR,
-    thighL,
-    thighR,
-    hips,
-    rest,
-    places,
+    chest: requireBone(model, 'mixamorigSpine2'),
+    handL: requireBone(model, 'mixamorigLeftHand'),
+    handR: requireBone(model, 'mixamorigRightHand'),
+    footR: requireBone(model, 'mixamorigRightFoot'),
   };
 }
 
-function poseArms(upper: Bone, fore: Bone, side: number): void {
-  upper.rotation.z = side * 0.22;
-  upper.rotation.x = 0.18;
-  fore.rotation.x = -0.28;
-}
-
-function numberPlate(): Mesh {
-  const material = new MeshBasicMaterial({ color: '#f7f1e4' });
-  if (typeof document !== 'undefined') {
-    const canvas = document.createElement('canvas');
-    canvas.width = 128;
-    canvas.height = 128;
-    const context = canvas.getContext('2d');
-    if (context) {
-      context.fillStyle = '#f7f1e4';
-      context.font = '700 96px sans-serif';
-      context.textAlign = 'center';
-      context.textBaseline = 'middle';
-      context.fillText('9', 64, 72);
-      const texture = new CanvasTexture(canvas);
-      texture.colorSpace = SRGBColorSpace;
-      material.map = texture;
-      material.color.set('#ffffff');
-    }
+function tintKeeper(mesh: Mesh): void {
+  const source = mesh.material;
+  if (Array.isArray(source) || !(source instanceof MeshPhysicalMaterial)) {
+    throw new Error('Fox captain material is not a physical material');
   }
-  const plate = new Mesh(new PlaneGeometry(0.18, 0.2), material);
-  plate.position.set(0, 0, -0.16);
-  plate.rotation.y = Math.PI;
-  return plate;
+  const tinted = source.clone();
+  tinted.color.set('#f6d48a');
+  mesh.material = tinted;
 }
 
-function buildClips(rig: Rig, goalWidth: number, goalHeight: number): AnimationClip[] {
-  const idle = clipFromPose('idle', rig, 1.6, () => undefined, true);
-  const runUp = keyedClip('run-up', rig, [0, 0.35, CLIP_MARKERS.strikeContact], (time) => {
-    const plant = time / CLIP_MARKERS.strikeContact;
-    rig.thighR.quaternion.copy(swing(rig.rest.get(rig.thighR) as Quaternion, -1.15 * plant));
-    rig.thighL.quaternion.copy(swing(rig.rest.get(rig.thighL) as Quaternion, 0.7 * plant));
-    rig.upperL.quaternion.copy(swing(rig.rest.get(rig.upperL) as Quaternion, 0.5 * plant));
-    rig.upperR.quaternion.copy(swing(rig.rest.get(rig.upperR) as Quaternion, -0.45 * plant));
+function requireBone(model: Object3D, name: string): Object3D {
+  const found = model.getObjectByName(name);
+  if (!found) {
+    throw new Error(`Fox captain is missing bone ${name}`);
+  }
+  return found;
+}
+
+function clipsFor(height: number, goalWidth: number, goalHeight: number): AnimationClip[] {
+  const fox = requireFox();
+  authoredClips ??= buildAuthored(fox);
+  const key = `${String(height)}|${String(goalWidth)}|${String(goalHeight)}`;
+  let dives = proceduralClips.get(key);
+  if (!dives) {
+    dives = buildProcedural(fox, authoredClips, height, goalWidth, goalHeight);
+    proceduralClips.set(key, dives);
+  }
+  return [...authoredClips, ...dives];
+}
+
+/**
+ * Kick contact is frame 13 at 24 fps. The run-up is that span retimed onto
+ * the 0.7 s strike marker. The strike starts on the same source frame.
+ * Hips stay in place: X/Z lock to kick frame 0, and Y keeps each clip's bounce.
+ * Kick slices share the kick's own time-0 height so the contact pose matches.
+ */
+function buildAuthored(fox: FoxTemplate): AnimationClip[] {
+  const probe = cloneSkeleton(fox.model);
+  const contactTimes = sliceTimes(fox.kick, 0, KICK_CONTACT_S);
+  const runSamples = sampleBones(probe, fox.kick, contactTimes);
+  const idleHips = hipsVector(runSamples, 0);
+  lockHips(runSamples, idleHips, idleHips.y);
+  const runUp = clipFrom(
+    'run-up',
+    retimed(contactTimes, 0, KICK_CONTACT_S, CLIP_MARKERS.strikeContact),
+    runSamples,
+  );
+
+  const strikeTimes = sliceTimes(fox.kick, KICK_CONTACT_S, KICK_FOLLOW_S);
+  const strikeSamples = sampleBones(probe, fox.kick, strikeTimes);
+  lockHips(strikeSamples, idleHips, idleHips.y);
+  const strike = clipFrom(
+    'strike',
+    retimed(strikeTimes, KICK_CONTACT_S, KICK_FOLLOW_S, KICK_FOLLOW_S - KICK_CONTACT_S),
+    strikeSamples,
+  );
+
+  const standing = sampleBones(probe, fox.kick, [0]);
+  lockHips(standing, idleHips, idleHips.y);
+  const idle = holdClip('idle', standing, 1.6);
+  const getUp = holdClip('get-up', standing, 0.4);
+
+  const cheerTimes = sliceTimes(fox.wave, WAVE_START_S, WAVE_END_S);
+  const cheerSamples = sampleBones(probe, fox.wave, cheerTimes);
+  lockHips(cheerSamples, idleHips, hipsVector(cheerSamples, 0).y);
+  const cheer = clipFrom(
+    'cheer',
+    retimed(cheerTimes, WAVE_START_S, WAVE_END_S, WAVE_END_S - WAVE_START_S),
+    cheerSamples,
+  );
+  return [idle, runUp, strike, cheer, getUp];
+}
+
+/**
+ * Dives are solved on an unrotated clone at the player's fit scale.
+ * The shooter is created first and yawed toward the goal; baking on that
+ * rig would aim the keeper the wrong way. Local tracks then match playback.
+ */
+function buildProcedural(
+  fox: FoxTemplate,
+  authored: readonly AnimationClip[],
+  height: number,
+  goalWidth: number,
+  goalHeight: number,
+): AnimationClip[] {
+  const idle = authored.find((clip) => clip.name === 'idle');
+  if (!idle) {
+    throw new Error('Fox captain idle clip is missing');
+  }
+  const model = cloneSkeleton(fox.model);
+  model.scale.multiplyScalar(height / FOX_HEIGHT_M);
+  poseClip(model, idle, 0);
+  const rig = probeRig(model);
+  const frustration = keyedProcedural(rig, 'frustration', [0, 0.3], (time) => {
+    slump(rig, time / 0.3);
   });
-  const strike = keyedClip('strike', rig, [0, 0.18, 0.4], (time) => {
-    const follow = time / 0.4;
-    rig.thighR.quaternion.copy(swing(rig.rest.get(rig.thighR) as Quaternion, -1.15 + follow * 0.9));
-    rig.upperL.quaternion.copy(swing(rig.rest.get(rig.upperL) as Quaternion, 0.5 - follow * 0.8));
+  const catchClip = keyedProcedural(rig, 'catch', [0, CLIP_MARKERS.catchAttach], (time) => {
+    aimBoth(rig, new Vector3(0, 1.15, 0.35), time / CLIP_MARKERS.catchAttach);
   });
-  const cheer = keyedClip('cheer', rig, [0, 0.3], (time) => {
-    const lift = time / 0.3;
-    rig.upperL.quaternion.copy(raiseArm(rig.rest.get(rig.upperL) as Quaternion, -1, lift));
-    rig.upperR.quaternion.copy(raiseArm(rig.rest.get(rig.upperR) as Quaternion, 1, lift));
-  });
-  const frustration = keyedClip('frustration', rig, [0, 0.3], (time) => {
-    rig.spine.quaternion.copy(swing(rig.rest.get(rig.spine) as Quaternion, 0.45 * (time / 0.3)));
-  });
-  const getUp = clipFromPose('get-up', rig, 0.4, () => undefined, false);
-  const catchClip = keyedClip('catch', rig, [0, CLIP_MARKERS.catchAttach], (time) => {
-    const tuck = time / CLIP_MARKERS.catchAttach;
-    aimBoth(rig, new Vector3(0, 1.15, 0.35), tuck);
-  });
-  const dives = (
-    ['low-left', 'high-left', 'low-centre', 'high-centre', 'low-right', 'high-right'] as const
-  ).map((zone) =>
-    keyedClip(
-      `dive-${zone}`,
+  const dives = DIVE_ZONES.map((zone) =>
+    keyedProcedural(
       rig,
-      [0, CLIP_MARKERS.fullStretch * 0.45, CLIP_MARKERS.fullStretch],
+      `dive-${zone}`,
+      [0, 0.12, 0.24, 0.36, CLIP_MARKERS.fullStretch],
       (time) => {
         const linear = time / CLIP_MARKERS.fullStretch;
         if (linear <= 0) {
@@ -561,8 +533,230 @@ function buildClips(rig: Rig, goalWidth: number, goalHeight: number): AnimationC
       },
     ),
   );
-  restore(rig);
-  return [idle, runUp, strike, cheer, frustration, getUp, catchClip, ...dives];
+  return [frustration, catchClip, ...dives];
+}
+
+function poseClip(model: Object3D, clip: AnimationClip, time: number): void {
+  const mixer = new AnimationMixer(model);
+  const action = mixer.clipAction(clip);
+  action.play();
+  action.time = time;
+  mixer.update(0);
+  mixer.stopAllAction();
+  model.updateMatrixWorld(true);
+}
+
+function probeRig(model: Object3D): ProbeRig {
+  model.updateMatrixWorld(true);
+  const hips = requireBone(model, 'mixamorigHips');
+  const spine = requireBone(model, 'mixamorigSpine');
+  const upperL = requireBone(model, 'mixamorigLeftArm');
+  const upperR = requireBone(model, 'mixamorigRightArm');
+  const foreL = requireBone(model, 'mixamorigLeftForeArm');
+  const foreR = requireBone(model, 'mixamorigRightForeArm');
+  const handL = requireBone(model, 'mixamorigLeftHand');
+  const handR = requireBone(model, 'mixamorigRightHand');
+  const rest = new Map<Object3D, Quaternion>();
+  const places = new Map<Object3D, Vector3>();
+  for (const bone of allBones(model)) {
+    rest.set(bone, bone.quaternion.clone());
+    places.set(bone, bone.position.clone());
+  }
+  return {
+    model,
+    hips,
+    spine,
+    upperL,
+    upperR,
+    foreL,
+    foreR,
+    upperLenL: jointLength(upperL, foreL),
+    foreLenL: jointLength(foreL, handL),
+    upperLenR: jointLength(upperR, foreR),
+    foreLenR: jointLength(foreR, handR),
+    rest,
+    places,
+  };
+}
+
+function keyedProcedural(
+  rig: ProbeRig,
+  name: string,
+  times: readonly number[],
+  pose: (time: number) => void,
+): AnimationClip {
+  const bones = allBones(rig.model);
+  const samples = new Map<string, TrackSamples>();
+  for (const bone of bones) {
+    samples.set(bone.name, { quaternion: [], position: [] });
+  }
+  for (const time of times) {
+    restoreRig(rig);
+    pose(time);
+    for (const bone of bones) {
+      const data = samples.get(bone.name);
+      if (!data) {
+        continue;
+      }
+      data.quaternion.push(
+        bone.quaternion.x,
+        bone.quaternion.y,
+        bone.quaternion.z,
+        bone.quaternion.w,
+      );
+      data.position.push(bone.position.x, bone.position.y, bone.position.z);
+    }
+  }
+  return clipFrom(name, [...times], samples);
+}
+
+function restoreRig(rig: ProbeRig): void {
+  for (const [bone, quaternion] of rig.rest) {
+    bone.quaternion.copy(quaternion);
+    const place = rig.places.get(bone);
+    if (place) {
+      bone.position.copy(place);
+    }
+  }
+}
+
+function slump(rig: ProbeRig, amount: number): void {
+  const rest = rig.rest.get(rig.spine);
+  if (!rest) {
+    return;
+  }
+  const pitch = new Quaternion().setFromAxisAngle(axisX, 0.55 * amount);
+  rig.spine.quaternion.copy(rest).multiply(pitch);
+}
+
+function aimBoth(rig: ProbeRig, target: Vector3, amount: number): void {
+  if (amount <= 0) {
+    return;
+  }
+  const home = rig.places.get(rig.hips);
+  if (home) {
+    moveHips(rig.hips, home, target, amount);
+  }
+  leanSpine(rig, target, amount);
+  rig.model.updateMatrixWorld(true);
+  const posedL = solveArm(
+    rig.upperL,
+    rig.foreL,
+    target.clone().add(new Vector3(-0.16, 0, 0)),
+    rig.upperLenL,
+    rig.foreLenL,
+  );
+  const posedR = solveArm(
+    rig.upperR,
+    rig.foreR,
+    target.clone().add(new Vector3(0.16, 0, 0)),
+    rig.upperLenR,
+    rig.foreLenR,
+  );
+  slerpBone(rig.upperL, rig.rest.get(rig.upperL), posedL.upper, amount);
+  slerpBone(rig.foreL, rig.rest.get(rig.foreL), posedL.fore, amount);
+  slerpBone(rig.upperR, rig.rest.get(rig.upperR), posedR.upper, amount);
+  slerpBone(rig.foreR, rig.rest.get(rig.foreR), posedR.fore, amount);
+}
+
+/**
+ * Hip translation is authored in centimetres under the 0.01 scale.
+ * Slide the body in world metres, then convert back through the parent.
+ */
+function moveHips(hips: Object3D, home: Vector3, target: Vector3, amount: number): void {
+  const parent = hips.parent;
+  if (!parent) {
+    return;
+  }
+  hips.position.copy(home);
+  hips.updateMatrixWorld(true);
+  hips.getWorldPosition(hipOrigin);
+  hipWorld.set(
+    hipOrigin.x + target.x * HIP_SLIDE_X * amount,
+    hipOrigin.y + (target.y - hipOrigin.y) * HIP_LERP_Y * amount,
+    hipOrigin.z + (target.z - hipOrigin.z) * HIP_LERP_Z * amount,
+  );
+  parent.worldToLocal(hipWorld);
+  hips.position.copy(hipWorld);
+}
+
+function leanSpine(rig: ProbeRig, target: Vector3, amount: number): void {
+  const rest = rig.rest.get(rig.spine);
+  if (!rest) {
+    return;
+  }
+  const sign = target.x === 0 ? 1 : Math.sign(target.x);
+  const pitched = rest.clone();
+  pitched.multiply(new Quaternion().setFromAxisAngle(axisX, 0.22 * amount));
+  pitched.multiply(new Quaternion().setFromAxisAngle(axisZ, -sign * 0.42 * amount));
+  rig.spine.quaternion.copy(pitched);
+}
+
+function slerpBone(
+  bone: Object3D,
+  rest: Quaternion | undefined,
+  posed: Quaternion,
+  amount: number,
+): void {
+  if (!rest) {
+    bone.quaternion.copy(posed);
+    return;
+  }
+  bone.quaternion.copy(rest).slerp(posed, amount);
+}
+
+function solveArm(
+  upper: Object3D,
+  fore: Object3D,
+  target: Vector3,
+  upperLen: number,
+  foreLen: number,
+): { upper: Quaternion; fore: Quaternion } {
+  upper.updateWorldMatrix(true, true);
+  const shoulder = new Vector3();
+  upper.getWorldPosition(shoulder);
+  const toTarget = target.clone().sub(shoulder);
+  const distance = Math.max(toTarget.length(), 0.05);
+  toTarget.multiplyScalar(1 / distance);
+  const reach = Math.min(distance, Math.max(upperLen + foreLen - 0.02, 0.05));
+  const along = (upperLen * upperLen - foreLen * foreLen + reach * reach) / (2 * reach);
+  const height = Math.sqrt(Math.max(0, upperLen * upperLen - along * along));
+  const pole = new Vector3(shoulder.x >= 0 ? 0.35 : -0.35, -0.15, 0.55);
+  pole.addScaledVector(toTarget, -pole.dot(toTarget));
+  if (pole.lengthSq() < 1e-6) {
+    pole.set(0, 0, 1);
+  }
+  pole.normalize();
+  const elbow = shoulder.clone().addScaledVector(toTarget, along).addScaledVector(pole, height);
+  const upperQuat = aimBone(upper, elbow);
+  upper.quaternion.copy(upperQuat);
+  upper.updateMatrixWorld(true);
+  const foreQuat = aimBone(fore, target);
+  return { upper: upperQuat, fore: foreQuat };
+}
+
+function aimBone(bone: Object3D, target: Vector3): Quaternion {
+  const origin = new Vector3();
+  bone.getWorldPosition(origin);
+  aimScratch.copy(target).sub(origin);
+  if (bone.parent) {
+    bone.parent.getWorldQuaternion(parentQuat);
+    aimScratch.applyQuaternion(parentQuat.invert());
+  }
+  if (aimScratch.lengthSq() < 1e-8) {
+    return bone.quaternion.clone();
+  }
+  aimScratch.normalize();
+  aimQuat.setFromUnitVectors(downAxis, aimScratch);
+  return aimQuat.clone();
+}
+
+function jointLength(start: Object3D, end: Object3D): number {
+  const a = new Vector3();
+  const b = new Vector3();
+  start.getWorldPosition(a);
+  end.getWorldPosition(b);
+  return a.distanceTo(b);
 }
 
 function zonePoint(
@@ -593,37 +787,151 @@ function zonePoint(
   }
 }
 
-function keyedClip(
-  name: string,
-  rig: Rig,
+function sliceTimes(clip: AnimationClip, start: number, end: number): number[] {
+  const raw: number[] = [start, end];
+  for (const track of clip.tracks) {
+    for (const time of track.times) {
+      if (time >= start && time <= end) {
+        raw.push(time);
+      }
+    }
+  }
+  raw.sort((a, b) => a - b);
+  const unique: number[] = [];
+  for (const time of raw) {
+    const last = unique[unique.length - 1];
+    if (last !== undefined && Math.abs(time - last) < 1e-4) {
+      continue;
+    }
+    unique.push(time);
+  }
+  if (unique.length > 0) {
+    unique[0] = start;
+  }
+  const tail = unique.length - 1;
+  if (tail > 0) {
+    unique[tail] = end;
+  }
+  return unique;
+}
+
+function retimed(times: readonly number[], start: number, end: number, duration: number): number[] {
+  const span = end - start;
+  return times.map((time, index) => {
+    if (index === 0) {
+      return 0;
+    }
+    if (index === times.length - 1) {
+      return duration;
+    }
+    return ((time - start) / span) * duration;
+  });
+}
+
+function sampleBones(
+  model: Object3D,
+  clip: AnimationClip,
   times: readonly number[],
-  pose: (time: number) => void,
-): AnimationClip {
-  const samples = new Map<Bone, number[]>();
-  const places = new Map<Bone, number[]>();
+): Map<string, TrackSamples> {
+  const mixer = new AnimationMixer(model);
+  const action = mixer.clipAction(clip);
+  action.play();
+  const samples = new Map<string, TrackSamples>();
+  const bones = allBones(model);
+  for (const bone of bones) {
+    samples.set(bone.name, { quaternion: [], position: [] });
+  }
   for (const time of times) {
-    restore(rig);
-    pose(time);
-    rig.root.updateMatrixWorld(true);
-    for (const [bone] of rig.rest) {
-      const rotation = samples.get(bone) ?? [];
-      rotation.push(bone.quaternion.x, bone.quaternion.y, bone.quaternion.z, bone.quaternion.w);
-      samples.set(bone, rotation);
-      const place = places.get(bone) ?? [];
-      place.push(bone.position.x, bone.position.y, bone.position.z);
-      places.set(bone, place);
+    action.time = time;
+    mixer.update(0);
+    for (const bone of bones) {
+      const data = samples.get(bone.name);
+      if (!data) {
+        continue;
+      }
+      data.quaternion.push(
+        bone.quaternion.x,
+        bone.quaternion.y,
+        bone.quaternion.z,
+        bone.quaternion.w,
+      );
+      data.position.push(bone.position.x, bone.position.y, bone.position.z);
     }
   }
-  restore(rig);
-  const tracks = [...samples.entries()].map(
-    ([bone, values]) => new QuaternionKeyframeTrack(`${bone.name}.quaternion`, [...times], values),
+  mixer.stopAllAction();
+  return samples;
+}
+
+function hipsVector(samples: Map<string, TrackSamples>, index: number): Vector3 {
+  const hips = samples.get('mixamorigHips');
+  if (!hips) {
+    throw new Error('Fox captain clip is missing the hips');
+  }
+  return new Vector3(
+    hips.position[index * 3] ?? 0,
+    hips.position[index * 3 + 1] ?? 0,
+    hips.position[index * 3 + 2] ?? 0,
   );
-  for (const [bone, values] of places) {
-    if (positionMoves(values)) {
-      tracks.push(new VectorKeyframeTrack(`${bone.name}.position`, [...times], values));
+}
+
+function lockHips(samples: Map<string, TrackSamples>, idle: Vector3, referenceY: number): void {
+  const hips = samples.get('mixamorigHips');
+  if (!hips) {
+    throw new Error('Fox captain clip is missing the hips');
+  }
+  const count = hips.position.length / 3;
+  for (let index = 0; index < count; index += 1) {
+    const y = hips.position[index * 3 + 1] ?? referenceY;
+    hips.position[index * 3] = idle.x;
+    hips.position[index * 3 + 1] = idle.y + (y - referenceY);
+    hips.position[index * 3 + 2] = idle.z;
+  }
+}
+
+function holdClip(name: string, pose: Map<string, TrackSamples>, duration: number): AnimationClip {
+  const held = new Map<string, TrackSamples>();
+  for (const [bone, data] of pose) {
+    held.set(bone, {
+      quaternion: [...data.quaternion, ...data.quaternion],
+      position: [...data.position, ...data.position],
+    });
+  }
+  return clipFrom(name, [0, duration], held);
+}
+
+function clipFrom(
+  name: string,
+  times: number[],
+  samples: Map<string, TrackSamples>,
+): AnimationClip {
+  const tracks: (QuaternionKeyframeTrack | VectorKeyframeTrack)[] = [];
+  for (const [bone, data] of samples) {
+    continuousQuaternions(data.quaternion);
+    tracks.push(new QuaternionKeyframeTrack(`${bone}.quaternion`, times, data.quaternion));
+    if (bone === 'mixamorigHips' || positionMoves(data.position)) {
+      tracks.push(new VectorKeyframeTrack(`${bone}.position`, times, data.position));
     }
   }
-  return new AnimationClip(name, times[times.length - 1] ?? 0, tracks);
+  const duration = times[times.length - 1] ?? 0;
+  const clip = new AnimationClip(name, duration, tracks);
+  clip.optimize();
+  return clip;
+}
+
+function continuousQuaternions(values: number[]): void {
+  for (let index = 4; index < values.length; index += 4) {
+    const dot =
+      (values[index - 4] ?? 0) * (values[index] ?? 0) +
+      (values[index - 3] ?? 0) * (values[index + 1] ?? 0) +
+      (values[index - 2] ?? 0) * (values[index + 2] ?? 0) +
+      (values[index - 1] ?? 0) * (values[index + 3] ?? 0);
+    if (dot < 0) {
+      values[index] = -(values[index] ?? 0);
+      values[index + 1] = -(values[index + 1] ?? 0);
+      values[index + 2] = -(values[index + 2] ?? 0);
+      values[index + 3] = -(values[index + 3] ?? 0);
+    }
+  }
 }
 
 function positionMoves(values: readonly number[]): boolean {
@@ -645,114 +953,78 @@ function positionMoves(values: readonly number[]): boolean {
   return false;
 }
 
-function clipFromPose(
-  name: string,
-  rig: Rig,
-  duration: number,
-  pose: () => void,
-  breathe: boolean,
-): AnimationClip {
-  return keyedClip(name, rig, breathe ? [0, duration * 0.5, duration] : [0, duration], (time) => {
-    pose();
-    if (breathe) {
-      const lift = time > 0 && time < duration ? 0.06 : 0;
-      rig.spine.quaternion.copy(swing(rig.rest.get(rig.spine) as Quaternion, lift));
+function allBones(model: Object3D): Object3D[] {
+  const bones: Object3D[] = [];
+  model.traverse((object) => {
+    if (object !== model && (object.name.startsWith('mixamorig') || object.name === 'headfront')) {
+      bones.push(object);
     }
   });
+  return bones;
 }
 
-function aimBoth(rig: Rig, target: Vector3, amount: number): void {
-  const home = rig.places.get(rig.hips);
-  if (home) {
-    rig.hips.position.set(
-      home.x + target.x * 0.62 * amount,
-      home.y + (target.y - home.y) * 0.85 * amount,
-      home.z + (target.z - home.z) * 0.55 * amount,
-    );
-  }
-  const posed = solveArm(rig.upperL, rig.foreL, target.clone().add(new Vector3(-0.16, 0, 0)));
-  const posedR = solveArm(rig.upperR, rig.foreR, target.clone().add(new Vector3(0.16, 0, 0)));
-  rig.upperL.quaternion.copy(rig.rest.get(rig.upperL) as Quaternion).slerp(posed.upper, amount);
-  rig.foreL.quaternion.copy(rig.rest.get(rig.foreL) as Quaternion).slerp(posed.fore, amount);
-  rig.upperR.quaternion.copy(rig.rest.get(rig.upperR) as Quaternion).slerp(posedR.upper, amount);
-  rig.foreR.quaternion.copy(rig.rest.get(rig.foreR) as Quaternion).slerp(posedR.fore, amount);
-  rig.spine.quaternion.copy(
-    swing(rig.rest.get(rig.spine) as Quaternion, -0.9 * amount * Math.sign(target.x || 1)),
-  );
-}
-
-function solveArm(
-  upper: Bone,
-  fore: Bone,
-  target: Vector3,
-): { upper: Quaternion; fore: Quaternion } {
-  upper.updateWorldMatrix(true, true);
-  const shoulder = new Vector3();
-  upper.getWorldPosition(shoulder);
-  const toTarget = target.clone().sub(shoulder);
-  const distance = Math.max(toTarget.length(), 0.05);
-  toTarget.multiplyScalar(1 / distance);
-  const reach = Math.min(distance, UPPER + FORE - 0.02);
-  const along = (UPPER * UPPER - FORE * FORE + reach * reach) / (2 * reach);
-  const height = Math.sqrt(Math.max(0, UPPER * UPPER - along * along));
-  const pole = new Vector3(shoulder.x >= 0 ? 0.4 : -0.4, -0.2, 0.6);
-  pole.addScaledVector(toTarget, -pole.dot(toTarget));
-  if (pole.lengthSq() < 1e-6) {
-    pole.set(0, 0, 1);
-  }
-  pole.normalize();
-  const elbow = shoulder.clone().addScaledVector(toTarget, along).addScaledVector(pole, height);
-  const upperQuat = aimBone(upper, elbow);
-  upper.quaternion.copy(upperQuat);
-  upper.updateMatrixWorld(true);
-  const foreQuat = aimBone(fore, target);
-  return { upper: upperQuat, fore: foreQuat };
-}
-
-function aimBone(bone: Bone, target: Vector3): Quaternion {
-  const origin = new Vector3();
-  bone.getWorldPosition(origin);
-  scratch.copy(target).sub(origin);
-  if (bone.parent) {
-    bone.parent.getWorldQuaternion(parentQuat);
-    scratch.applyQuaternion(parentQuat.invert());
-  }
-  if (scratch.lengthSq() < 1e-8) {
-    return bone.quaternion.clone();
-  }
-  scratch.normalize();
-  aimQuat.setFromUnitVectors(downAxis, scratch);
-  return aimQuat.clone();
-}
-
-function restore(rig: Rig): void {
-  for (const [bone, quaternion] of rig.rest) {
-    bone.quaternion.copy(quaternion);
-    const place = rig.places.get(bone);
-    if (place) {
-      bone.position.copy(place);
+/**
+ * Jersey number sits on the spine, facing the fox's back (model -Z).
+ * Call this after the idle pose and before the shooter yaw, so the plate
+ * is aimed in model space and then turns toward the camera with the body.
+ */
+function createNumberPlate(chest: Object3D): Mesh {
+  chest.updateWorldMatrix(true, false);
+  const scale = new Vector3();
+  chest.getWorldScale(scale);
+  const unit = Math.max(scale.x, 1e-5);
+  const material = new MeshBasicMaterial({
+    color: '#ffffff',
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
+  });
+  if (typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const context = canvas.getContext('2d');
+    if (context) {
+      context.fillStyle = '#1b2430';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = '#f7f1e4';
+      context.font = '700 210px sans-serif';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillText('9', 128, 146);
+      const texture = new CanvasTexture(canvas);
+      texture.colorSpace = SRGBColorSpace;
+      material.map = texture;
     }
+  } else {
+    material.color.set('#f7f1e4');
   }
+  const plate = new Mesh(new PlaneGeometry(0.22 / unit, 0.26 / unit), material);
+  const back = new Vector3(0, 0, -1);
+  const up = new Vector3(0, 1, 0);
+  chest.getWorldQuaternion(parentQuat);
+  parentQuat.invert();
+  back.applyQuaternion(parentQuat);
+  up.applyQuaternion(parentQuat);
+  const zAxis = back.normalize();
+  const yAxis = up.addScaledVector(zAxis, -up.dot(zAxis));
+  if (yAxis.lengthSq() < 1e-8) {
+    yAxis.set(0, 1, 0);
+  }
+  yAxis.normalize();
+  const xAxis = new Vector3().crossVectors(yAxis, zAxis).normalize();
+  plate.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(xAxis, yAxis, zAxis));
+  plate.position.copy(zAxis).multiplyScalar(0.17 / unit);
+  plate.position.addScaledVector(yAxis, 0.03 / unit);
+  plate.castShadow = false;
+  plate.receiveShadow = false;
+  plate.frustumCulled = false;
+  plate.renderOrder = 2;
+  return plate;
 }
-
-function swing(rest: Quaternion, radians: number): Quaternion {
-  const extra = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), radians);
-  return rest.clone().multiply(extra);
-}
-
-function raiseArm(rest: Quaternion, side: number, amount: number): Quaternion {
-  const extra = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), side * -1.4 * amount);
-  return rest.clone().multiply(extra);
-}
-
-const layerQuat = new Quaternion();
-const axisX = new Vector3(1, 0, 0);
-const axisY = new Vector3(0, 1, 0);
-const axisZ = new Vector3(0, 0, 1);
-const handNow = new Vector3();
 
 function applyLayers(
-  rig: Rig,
+  chest: Object3D,
   aimX: number,
   aimY: number,
   power: number,
@@ -760,30 +1032,35 @@ function applyLayers(
   tell: 'left' | 'centre' | 'right' | null,
 ): void {
   layerQuat.setFromAxisAngle(axisZ, -aimX * 0.08);
-  rig.chest.quaternion.multiply(layerQuat);
+  chest.quaternion.multiply(layerQuat);
   layerQuat.setFromAxisAngle(axisX, (1.2 - aimY) * 0.05 - power * 0.12);
-  rig.chest.quaternion.multiply(layerQuat);
+  chest.quaternion.multiply(layerQuat);
   layerQuat.setFromAxisAngle(axisY, curve * 0.15);
-  rig.chest.quaternion.multiply(layerQuat);
+  chest.quaternion.multiply(layerQuat);
   if (tell === 'left' || tell === 'right') {
     layerQuat.setFromAxisAngle(axisZ, (tell === 'left' ? 1 : -1) * 0.18);
-    rig.chest.quaternion.multiply(layerQuat);
+    chest.quaternion.multiply(layerQuat);
   }
 }
 
-/** Close a gap of a few centimetres. A larger gap means the clip is wrong, so it stays. */
-function nudgeHand(bone: Bone, x: number, y: number, z: number): void {
+/**
+ * Glove gaps are metres. The hand bone's position is centimetres, so the
+ * correction goes through the parent instead of being added in place.
+ */
+function nudgeHand(bone: Object3D, x: number, y: number, z: number): void {
+  bone.updateMatrixWorld(true);
   bone.getWorldPosition(handNow);
-  const gapX = x - handNow.x;
-  const gapY = y - handNow.y;
-  const gapZ = z - handNow.z;
-  const gap = Math.hypot(gapX, gapY, gapZ);
+  const gap = Math.hypot(x - handNow.x, y - handNow.y, z - handNow.z);
   if (gap > 0.08 || gap < 0.001) {
     return;
   }
-  bone.position.x += gapX;
-  bone.position.y += gapY;
-  bone.position.z += gapZ;
+  const parent = bone.parent;
+  if (!parent) {
+    return;
+  }
+  handNow.set(x, y, z);
+  parent.worldToLocal(handNow);
+  bone.position.copy(handNow);
 }
 
 function clamp01(value: number): number {
