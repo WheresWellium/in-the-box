@@ -61,6 +61,20 @@ export interface MatchPlayer {
   footWorld(out: Vector3): void;
 }
 
+let sharedClips: AnimationClip[] | null = null;
+
+/**
+ * Both heroes share one clip library. Tracks are names, not bone objects,
+ * and the rest pose is identical before either figure is scaled.
+ */
+function clipLibrary(rig: Rig, goalWidth: number, goalHeight: number): AnimationClip[] {
+  if (sharedClips) {
+    return sharedClips;
+  }
+  sharedClips = buildClips(rig, goalWidth, goalHeight).map((clip) => clip.optimize());
+  return sharedClips;
+}
+
 const downAxis = new Vector3(0, -1, 0);
 const scratch = new Vector3();
 const parentQuat = new Quaternion();
@@ -87,11 +101,11 @@ export function createMatchPlayer(options: {
   }
   group.add(visual);
   const rig = buildRig(options);
+  const clips = clipLibrary(rig, options.goalWidth, options.goalHeight);
   rig.root.scale.setScalar(options.height / 1.84);
   visual.add(rig.root);
 
   const mixer = new AnimationMixer(rig.mesh);
-  const clips = buildClips(rig, options.goalWidth, options.goalHeight);
   const actions = new Map(
     clips.map((clip) => {
       const action = mixer.clipAction(clip);
@@ -440,7 +454,6 @@ function numberPlate(): Mesh {
   const plate = new Mesh(new PlaneGeometry(0.18, 0.2), material);
   plate.position.set(0, 0, -0.16);
   plate.rotation.y = Math.PI;
-  plate.scale.x = -1;
   return plate;
 }
 
@@ -545,9 +558,30 @@ function keyedClip(
     ([bone, values]) => new QuaternionKeyframeTrack(`${bone.name}.quaternion`, [...times], values),
   );
   for (const [bone, values] of places) {
-    tracks.push(new VectorKeyframeTrack(`${bone.name}.position`, [...times], values));
+    if (positionMoves(values)) {
+      tracks.push(new VectorKeyframeTrack(`${bone.name}.position`, [...times], values));
+    }
   }
   return new AnimationClip(name, times[times.length - 1] ?? 0, tracks);
+}
+
+function positionMoves(values: readonly number[]): boolean {
+  const originX = values[0] ?? 0;
+  const originY = values[1] ?? 0;
+  const originZ = values[2] ?? 0;
+  for (let index = 3; index < values.length; index += 3) {
+    const x = values[index] ?? 0;
+    const y = values[index + 1] ?? 0;
+    const z = values[index + 2] ?? 0;
+    if (
+      Math.abs(x - originX) > 1e-4 ||
+      Math.abs(y - originY) > 1e-4 ||
+      Math.abs(z - originZ) > 1e-4
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function clipFromPose(

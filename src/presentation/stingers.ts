@@ -33,8 +33,11 @@ export function createStingers(): Stingers {
       }
       const buffer = live.createBuffer(1, live.sampleRate * 2, live.sampleRate);
       const data = buffer.getChannelData(0);
+      let noise = 0x6d2b79f5;
       for (let index = 0; index < data.length; index += 1) {
-        data[index] = ((index * 17) % 100) / 100 - 0.5;
+        noise = Math.imul(noise ^ (noise >>> 15), 0x2c1b3c6d);
+        noise = Math.imul(noise ^ (noise >>> 12), 0x297a2d39);
+        data[index] = ((noise >>> 0) / 4294967295) * 2 - 1;
       }
       murmur = live.createBufferSource();
       murmur.buffer = buffer;

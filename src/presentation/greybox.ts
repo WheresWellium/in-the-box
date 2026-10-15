@@ -186,7 +186,6 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
         const rest = tuning.shot.spotDistanceM + tuning.shot.shooterStandOffM;
         const travel = Math.max(0, tuning.shot.shooterStandOffM - 0.2);
         shooterActor.position.z = rest - picture.runUp * travel;
-        shooterActor.rotation.x = -picture.runUp * 0.22;
       }
     },
     setKeeper(picture: KeeperPicture): void {

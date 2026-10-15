@@ -62,7 +62,10 @@ export interface ReplayKeeper {
   timing: KeeperTiming | null;
 }
 
-/** The last few seconds of the live match, played back from the shoulder camera. */
+/**
+ * A fixed ring of the last few seconds. Capture copies into slots that
+ * already exist, so remembering a kick does not allocate.
+ */
 export function createReplayBuffer(limit = 600): {
   capture(
     bodies: readonly BodySnapshot[],
@@ -76,7 +79,9 @@ export function createReplayBuffer(limit = 600): {
   frame(step: number): ReplaySample | null;
   stop(): void;
 } {
-  const frames: ReplaySample[] = [];
+  const slots: ReplaySample[] = [];
+  let count = 0;
+  let head = 0;
   let playing = false;
   let cursor = 0;
 
@@ -85,63 +90,123 @@ export function createReplayBuffer(limit = 600): {
       if (playing) {
         return;
       }
-      frames.push({
-        bodies: bodies.map((body) => {
-          const copy = emptyBody();
-          copyBody(body, copy);
-          return copy;
-        }),
-        ballX: ball.x,
-        ballY: ball.y,
-        ballZ: ball.z,
-        state: ball.state,
-        curve: ball.curve,
-        aimX: shot.aimX,
-        aimY: shot.aimY,
-        previewX: shot.previewX,
-        previewY: shot.previewY,
-        visible: shot.visible,
-        committed: shot.committed,
-        runUp: shot.runUp,
-        power: shot.power,
-        shotCurve: shot.curve,
-        leftX: keeper.leftX,
-        leftY: keeper.leftY,
-        leftZ: keeper.leftZ,
-        rightX: keeper.rightX,
-        rightY: keeper.rightY,
-        rightZ: keeper.rightZ,
-        zone: keeper.zone,
-        progress: keeper.progress,
-        caught: keeper.caught,
-        tell: keeper.tell,
-        timing: keeper.timing,
-      });
-      if (frames.length > limit) {
-        frames.shift();
+      const slot = slotAt(bodies.length);
+      writeSample(slot, bodies, ball, shot, keeper);
+      head = (head + 1) % limit;
+      if (count < limit) {
+        count += 1;
       }
     },
     start(): void {
-      playing = frames.length > 0;
+      playing = count > 0;
       cursor = 0;
     },
     playing(): boolean {
       return playing;
     },
     length(): number {
-      return frames.length;
+      return count;
     },
     frame(step: number): ReplaySample | null {
-      if (!playing || frames.length === 0) {
+      if (!playing || count === 0) {
         return null;
       }
-      cursor = Math.min(frames.length - 1, cursor + Math.max(0, step));
-      return frames[Math.floor(cursor)] ?? null;
+      cursor = Math.min(count - 1, cursor + Math.max(0, step));
+      const oldest = (head - count + limit) % limit;
+      const index = (oldest + Math.floor(cursor)) % limit;
+      return slots[index] ?? null;
     },
     stop(): void {
       playing = false;
       cursor = 0;
-      frames.length = 0;
+      count = 0;
+      head = 0;
     },
+  };
+
+  function slotAt(bodyCount: number): ReplaySample {
+    const existing = slots[head];
+    if (existing) {
+      return existing;
+    }
+    const created = blankSample(bodyCount);
+    slots[head] = created;
+    return created;
+  }
+}
+
+function writeSample(
+  slot: ReplaySample,
+  bodies: readonly BodySnapshot[],
+  ball: BallView,
+  shot: ReplayShot,
+  keeper: ReplayKeeper,
+): void {
+  for (let index = 0; index < bodies.length; index += 1) {
+    const from = bodies[index];
+    const into = slot.bodies[index];
+    if (from && into) {
+      copyBody(from, into);
+    }
+  }
+  slot.ballX = ball.x;
+  slot.ballY = ball.y;
+  slot.ballZ = ball.z;
+  slot.state = ball.state;
+  slot.curve = ball.curve;
+  slot.aimX = shot.aimX;
+  slot.aimY = shot.aimY;
+  slot.previewX = shot.previewX;
+  slot.previewY = shot.previewY;
+  slot.visible = shot.visible;
+  slot.committed = shot.committed;
+  slot.runUp = shot.runUp;
+  slot.power = shot.power;
+  slot.shotCurve = shot.curve;
+  slot.leftX = keeper.leftX;
+  slot.leftY = keeper.leftY;
+  slot.leftZ = keeper.leftZ;
+  slot.rightX = keeper.rightX;
+  slot.rightY = keeper.rightY;
+  slot.rightZ = keeper.rightZ;
+  slot.zone = keeper.zone;
+  slot.progress = keeper.progress;
+  slot.caught = keeper.caught;
+  slot.tell = keeper.tell;
+  slot.timing = keeper.timing;
+}
+
+function blankSample(bodyCount: number): ReplaySample {
+  const bodies: BodySnapshot[] = [];
+  for (let index = 0; index < bodyCount; index += 1) {
+    bodies.push(emptyBody());
+  }
+  return {
+    bodies,
+    ballX: 0,
+    ballY: 0,
+    ballZ: 0,
+    state: 'idle',
+    curve: 0,
+    aimX: 0,
+    aimY: 0,
+    previewX: 0,
+    previewY: 0,
+    visible: false,
+    committed: false,
+    runUp: 0,
+    power: 0,
+    shotCurve: 0,
+    leftX: 0,
+    leftY: 0,
+    leftZ: 0,
+    rightX: 0,
+    rightY: 0,
+    rightZ: 0,
+    zone: null,
+    progress: 0,
+    caught: false,
+    tell: null,
+    timing: null,
   };
 }
