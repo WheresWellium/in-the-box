@@ -215,11 +215,19 @@ export function createMatchPlayer(options: {
     if (!next) {
       return;
     }
-    holdOnly(name);
+    const previous = scrub === null ? actions.get(clip) : undefined;
+    for (const [key, action] of actions) {
+      if (key !== name && action !== previous) {
+        action.stop();
+      }
+    }
     next.reset();
     next.setLoop(loop ? LoopRepeat : LoopOnce, loop ? Infinity : 1);
     next.clampWhenFinished = true;
     next.play();
+    if (previous && previous !== next) {
+      previous.crossFadeTo(next, 0.14, false);
+    }
     clip = name;
     scrub = null;
   }
@@ -290,7 +298,7 @@ function buildRig(options: {
   const spine2 = add('spine2', spine, 0, 0.16, 0);
   const chest = add('chest', spine2, 0, 0.16, 0);
   const neck = add('neck', chest, 0, 0.2, 0);
-  add('head', neck, 0, 0.1, 0);
+  add('head', neck, 0, 0.02, 0);
   const clavicleL = add('clavicleL', chest, -0.1, 0.12, 0);
   const upperL = add('upperArmL', clavicleL, -0.12, 0, 0);
   const foreL = add('forearmL', upperL, 0, -UPPER, 0);
@@ -322,17 +330,44 @@ function buildRig(options: {
   const index: number[] = [];
   const skinIndex: number[] = [];
   const skinWeight: number[] = [];
-  const part = (bone: Bone, geometryPart: BufferGeometry, color: Color): void => {
+  const vertex = new Vector3();
+  const skinPart = (
+    bone: Bone,
+    geometryPart: BufferGeometry,
+    color: Color,
+    parent: Bone | null,
+    child: Bone | null,
+    length: number,
+  ): void => {
     const boneIndex = bones.indexOf(bone);
-    geometryPart.applyMatrix4(bone.matrixWorld);
+    const parentIndex = parent ? bones.indexOf(parent) : boneIndex;
+    const childIndex = child ? bones.indexOf(child) : boneIndex;
     const position = geometryPart.getAttribute('position');
     const partIndex = geometryPart.getIndex();
     const base = positions.length / 3;
-    for (let vertex = 0; vertex < position.count; vertex += 1) {
-      positions.push(position.getX(vertex), position.getY(vertex), position.getZ(vertex));
+    for (let point = 0; point < position.count; point += 1) {
+      vertex.fromBufferAttribute(position, point);
+      const along = length <= 0 ? 1 : clamp01(-vertex.y / length);
+      const primary = boneIndex;
+      let secondary = boneIndex;
+      let primaryWeight = 1;
+      if (length <= 0 && parent) {
+        primaryWeight = 0.5;
+        secondary = parentIndex;
+      } else if (parent && along < 0.3) {
+        const blend = along / 0.3;
+        primaryWeight = 0.28 + 0.72 * blend;
+        secondary = parentIndex;
+      } else if (child && along > 0.7) {
+        const blend = (along - 0.7) / 0.3;
+        primaryWeight = 1 - 0.72 * Math.min(1, blend);
+        secondary = childIndex;
+      }
+      vertex.applyMatrix4(bone.matrixWorld);
+      positions.push(vertex.x, vertex.y, vertex.z);
       colors.push(color.r, color.g, color.b);
-      skinIndex.push(boneIndex, 0, 0, 0);
-      skinWeight.push(1, 0, 0, 0);
+      skinIndex.push(primary, secondary, 0, 0);
+      skinWeight.push(primaryWeight, 1 - primaryWeight, 0, 0);
     }
     if (!partIndex) {
       return;
@@ -341,45 +376,68 @@ function buildRig(options: {
       index.push(base + partIndex.getX(cursor));
     }
   };
-  const limb = (bone: Bone, radius: number, length: number, color: Color): void => {
-    const cylinder = new CylinderGeometry(radius, radius * 0.86, length, 8);
-    cylinder.translate(0, -length / 2, 0);
-    part(bone, cylinder, color);
+  const limb = (
+    bone: Bone,
+    parent: Bone | null,
+    child: Bone | null,
+    radiusTop: number,
+    radiusBottom: number,
+    length: number,
+    color: Color,
+    overlap: number,
+  ): void => {
+    const cylinder = new CylinderGeometry(radiusTop, radiusBottom, length + overlap * 2, 12);
+    cylinder.translate(0, -(length / 2) + overlap, 0);
+    skinPart(bone, cylinder, color, parent, child, length);
   };
-  limb(hips, 0.16, 0.22, shorts);
-  limb(spine, 0.15, 0.16, shirt);
-  limb(spine2, 0.16, 0.16, shirt);
-  limb(chest, 0.2, 0.22, shirt);
-  limb(neck, 0.06, 0.1, skin);
-  const skull = new SphereGeometry(0.13, 12, 10);
-  skull.translate(0, 0.08, 0);
+  const joint = (bone: Bone, other: Bone, radius: number, color: Color): void => {
+    const sphere = new SphereGeometry(radius, 10, 8);
+    skinPart(bone, sphere, color, other, null, 0);
+  };
+  limb(hips, null, spine, 0.18, 0.16, 0.22, shorts, 0.04);
+  limb(spine, hips, spine2, 0.15, 0.155, 0.16, shirt, 0.05);
+  limb(spine2, spine, chest, 0.16, 0.2, 0.16, shirt, 0.05);
+  limb(chest, spine2, neck, 0.23, 0.18, 0.24, shirt, 0.05);
+  limb(neck, chest, named.get('head') ?? neck, 0.09, 0.075, 0.14, skin, 0.07);
+  const skull = new SphereGeometry(0.125, 14, 12);
+  skull.translate(0, 0.02, 0);
   const head = named.get('head');
   if (!head) {
     throw new Error('The head bone is missing');
   }
-  part(head, skull, skin);
-  const cap = new SphereGeometry(0.132, 12, 8);
-  cap.scale(1, 0.6, 1);
-  cap.translate(0, 0.16, -0.02);
-  part(head, cap, hair);
-  limb(upperL, 0.06, UPPER, shirt);
-  limb(foreL, 0.05, FORE, skin);
-  limb(upperR, 0.06, UPPER, shirt);
-  limb(foreR, 0.05, FORE, skin);
-  const gloveL = new SphereGeometry(0.08, 8, 6);
-  part(handL, gloveL, sock);
-  const gloveR = new SphereGeometry(0.08, 8, 6);
-  part(handR, gloveR, sock);
-  limb(thighL, 0.08, THIGH, shorts);
-  limb(shinL, 0.055, SHIN, sock);
-  limb(thighR, 0.08, THIGH, shorts);
-  limb(shinR, 0.055, SHIN, sock);
-  const bootGeo = new SphereGeometry(0.07, 8, 6);
-  bootGeo.scale(1, 0.55, 1.5);
-  bootGeo.translate(0, -0.02, 0.06);
-  part(named.get('footL') as Bone, bootGeo, boot);
+  skinPart(head, skull, skin, neck, null, 0);
+  const cap = new SphereGeometry(0.13, 14, 10);
+  cap.scale(1.02, 0.62, 1.05);
+  cap.translate(0, 0.14, -0.02);
+  skinPart(head, cap, hair, null, null, 0);
+  joint(upperL, chest, 0.085, shirt);
+  joint(upperR, chest, 0.085, shirt);
+  limb(upperL, chest, foreL, 0.09, 0.07, UPPER, shirt, 0.16);
+  limb(foreL, upperL, handL, 0.068, 0.052, FORE, skin, 0.08);
+  limb(upperR, chest, foreR, 0.09, 0.07, UPPER, shirt, 0.16);
+  limb(foreR, upperR, handR, 0.068, 0.052, FORE, skin, 0.08);
+  joint(foreL, handL, 0.048, skin);
+  joint(foreR, handR, 0.048, skin);
+  const gloveL = new SphereGeometry(0.07, 10, 8);
+  skinPart(handL, gloveL, sock, foreL, null, 0);
+  const gloveR = new SphereGeometry(0.07, 10, 8);
+  skinPart(handR, gloveR, sock, foreR, null, 0);
+  limb(thighL, hips, shinL, 0.11, 0.075, THIGH, shorts, 0.12);
+  limb(shinL, thighL, named.get('footL') ?? shinL, 0.07, 0.05, SHIN, sock, 0.07);
+  limb(thighR, hips, shinR, 0.11, 0.075, THIGH, shorts, 0.12);
+  limb(shinR, thighR, footR, 0.07, 0.05, SHIN, sock, 0.07);
+  joint(shinL, thighL, 0.09, skin);
+  joint(shinR, thighR, 0.09, skin);
+  const bootGeo = new SphereGeometry(0.075, 10, 8);
+  bootGeo.scale(1, 0.5, 1.6);
+  bootGeo.translate(0, -0.02, 0.07);
+  const footL = named.get('footL');
+  if (!footL) {
+    throw new Error('The foot bone is missing');
+  }
+  skinPart(footL, bootGeo, boot, shinL, null, 0);
   const bootGeoR = bootGeo.clone();
-  part(footR, bootGeoR, boot);
+  skinPart(footR, bootGeoR, boot, shinR, null, 0);
 
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
@@ -389,7 +447,7 @@ function buildRig(options: {
   geometry.computeVertexNormals();
   const mesh = new SkinnedMesh(
     geometry,
-    new MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }),
+    new MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.02 }),
   );
   mesh.castShadow = options.shadows;
   root.add(mesh);
@@ -427,9 +485,9 @@ function buildRig(options: {
 }
 
 function poseArms(upper: Bone, fore: Bone, side: number): void {
-  upper.rotation.z = side * 0.55;
-  upper.rotation.x = 0.35;
-  fore.rotation.x = -0.4;
+  upper.rotation.z = side * 0.22;
+  upper.rotation.x = 0.18;
+  fore.rotation.x = -0.28;
 }
 
 function numberPlate(): Mesh {
@@ -487,18 +545,21 @@ function buildClips(rig: Rig, goalWidth: number, goalHeight: number): AnimationC
   const dives = (
     ['low-left', 'high-left', 'low-centre', 'high-centre', 'low-right', 'high-right'] as const
   ).map((zone) =>
-    keyedClip(`dive-${zone}`, rig, [0, CLIP_MARKERS.fullStretch], (time) => {
-      if (time <= 0) {
-        return;
-      }
-      const centre = zonePoint(zone, goalWidth, goalHeight);
-      const sign = centre.x === 0 ? 0 : centre.x > 0 ? 1 : -1;
-      aimBoth(
-        rig,
-        new Vector3(centre.x - sign * SIDESTEP, centre.y, 0.3),
-        time / CLIP_MARKERS.fullStretch,
-      );
-    }),
+    keyedClip(
+      `dive-${zone}`,
+      rig,
+      [0, CLIP_MARKERS.fullStretch * 0.45, CLIP_MARKERS.fullStretch],
+      (time) => {
+        const linear = time / CLIP_MARKERS.fullStretch;
+        if (linear <= 0) {
+          return;
+        }
+        const eased = linear * linear * (3 - 2 * linear);
+        const centre = zonePoint(zone, goalWidth, goalHeight);
+        const sign = centre.x === 0 ? 0 : centre.x > 0 ? 1 : -1;
+        aimBoth(rig, new Vector3(centre.x - sign * SIDESTEP, centre.y, 0.3), eased);
+      },
+    ),
   );
   restore(rig);
   return [idle, runUp, strike, cheer, frustration, getUp, catchClip, ...dives];
