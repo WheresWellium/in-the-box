@@ -184,7 +184,7 @@ async function boot(): Promise<void> {
   let syncPanel = (): void => {};
   let setUserPaused: (paused: boolean) => void = () => {};
 
-  if (import.meta.env.DEV) {
+  if (import.meta.env.DEV && !watching) {
     // Dynamic import keeps lil-gui out of player builds (TDD D.9).
     const { mountDebugPanel } = await import('@/tools/debug-panel');
     const panel = mountDebugPanel({
