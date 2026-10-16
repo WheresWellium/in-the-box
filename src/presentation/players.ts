@@ -214,6 +214,7 @@ export function createMatchPlayer(options: {
   const gloveL = new Vector3();
   const gloveR = new Vector3();
   let gloves = false;
+  const torsoHome = new Map<string, Quaternion>();
 
   const player: MatchPlayer = {
     group,
@@ -288,6 +289,7 @@ export function createMatchPlayer(options: {
       // of the previous frame would keep turning the torso.
       markMixerDirty(mixer);
       mixer.update(scrub !== null ? 0 : seconds);
+      holdTorso(model, torsoHome);
       applyLayers(bones.chest, aimX, aimY, power, curve, tellSide);
       if (gloves) {
         nudgeHand(bones.handL, gloveL.x, gloveL.y, gloveL.z);
@@ -305,6 +307,7 @@ export function createMatchPlayer(options: {
 
   play('idle', true);
   player.update(0);
+  rememberTorso(model, torsoHome);
   if (options.role === 'shooter') {
     bones.chest.add(createNumberPlate(bones.chest));
   }
@@ -991,6 +994,36 @@ function captureFacing(
  * The kick folds the chest and rolls the head toward the hip. Legs and arms
  * keep that motion. The torso only leans a little off the standing pose.
  */
+function rememberTorso(model: Object3D, home: Map<string, Quaternion>): void {
+  for (const spec of TORSO_FACING) {
+    const bone = model.getObjectByName(spec.name);
+    if (bone) {
+      home.set(spec.name, bone.quaternion.clone());
+    }
+  }
+}
+
+/** Pull a keyed torso back to the standing pose when the source clip folds it. */
+function holdTorso(model: Object3D, home: Map<string, Quaternion>): void {
+  for (const spec of TORSO_FACING) {
+    const bone = model.getObjectByName(spec.name);
+    const standing = home.get(spec.name);
+    if (!bone || !standing) {
+      continue;
+    }
+    swingDelta.copy(standing).invert().multiply(bone.quaternion);
+    if (swingDelta.w < 0) {
+      swingDelta.set(-swingDelta.x, -swingDelta.y, -swingDelta.z, -swingDelta.w);
+    }
+    const angle = 2 * Math.acos(Math.min(1, swingDelta.w));
+    if (angle <= spec.maxSwing || angle < 1e-4) {
+      continue;
+    }
+    posedQuat.copy(identityQuat).slerp(swingDelta, spec.maxSwing / angle);
+    bone.quaternion.copy(standing).multiply(posedQuat);
+  }
+}
+
 function keepFacing(
   model: Object3D,
   facing: readonly { name: string; world: Quaternion; maxSwing: number }[],

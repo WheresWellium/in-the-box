@@ -114,8 +114,7 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
   actors.set('ball', ball);
   actors.set('shooter', shooter.group);
   actors.set('keeper', keeper.group);
-  const gloves = buildGloves(tuning.keeper.gloveRadiusM, shadows);
-  scene.add(goal.group, ball, shooter.group, keeper.group, gloves.left, gloves.right);
+  scene.add(goal.group, ball, shooter.group, keeper.group);
   let frameFlash = 0;
   let netRipple = 0;
   let shakeLeft = 0;
@@ -189,8 +188,6 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
       }
     },
     setKeeper(picture: KeeperPicture): void {
-      gloves.left.position.set(picture.leftX, picture.leftY, picture.leftZ);
-      gloves.right.position.set(picture.rightX, picture.rightY, picture.rightZ);
       keeper.dive(picture.zone, picture.progress, picture.caught);
       keeper.reach(
         picture.leftX,
@@ -421,14 +418,4 @@ function buildReticle(segments: number): {
   group.add(outline, ring, dot, ghost, ...ticks);
   group.visible = false;
   return { group, ghost, ink };
-}
-
-function buildGloves(radius: number, shadows: boolean): { left: Mesh; right: Mesh } {
-  const material = new MeshStandardMaterial({ color: '#f7f4ee', roughness: 0.45 });
-  const geometry = new SphereGeometry(radius, 16, 12);
-  const left = new Mesh(geometry, material);
-  const right = new Mesh(geometry, material);
-  left.castShadow = shadows;
-  right.castShadow = shadows;
-  return { left, right };
 }
