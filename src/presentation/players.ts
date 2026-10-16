@@ -129,19 +129,24 @@ const axisZ = new Vector3(0, 0, 1);
 const layerQuat = new Quaternion();
 const posedQuat = new Quaternion();
 const bindDir = new Vector3();
-const worldUp = new Vector3(0, 1, 0);
-const yawForward = new Vector3();
 const correctedWorld = new Quaternion();
 const currentWorld = new Quaternion();
+const identityQuat = new Quaternion();
+const swingDelta = new Quaternion();
 
-/** Yaw the torso may leave the standing pose before it reads as a spin. */
-const TORSO_FACING: readonly { name: string; maxYaw: number }[] = [
-  { name: 'mixamorigHips', maxYaw: 0.45 },
-  { name: 'mixamorigSpine', maxYaw: 0.4 },
-  { name: 'mixamorigSpine1', maxYaw: 0.35 },
-  { name: 'mixamorigSpine2', maxYaw: 0.3 },
-  { name: 'mixamorigNeck', maxYaw: 0.4 },
-  { name: 'mixamorigHead', maxYaw: 0.55 },
+/**
+ * How far each torso bone may leave the standing pose, in radians.
+ * Yaw-only limits still let the chest pitch until the head is by the hip.
+ */
+const TORSO_FACING: readonly { name: string; maxSwing: number }[] = [
+  { name: 'mixamorigHips', maxSwing: 0.22 },
+  { name: 'mixamorigSpine', maxSwing: 0.28 },
+  { name: 'mixamorigSpine1', maxSwing: 0.24 },
+  { name: 'mixamorigSpine2', maxSwing: 0.22 },
+  { name: 'mixamorigLeftShoulder', maxSwing: 0.5 },
+  { name: 'mixamorigRightShoulder', maxSwing: 0.5 },
+  { name: 'mixamorigNeck', maxSwing: 0.3 },
+  { name: 'mixamorigHead', maxSwing: 0.35 },
 ];
 
 /**
@@ -879,7 +884,7 @@ function sampleBones(
   model: Object3D,
   clip: AnimationClip,
   times: readonly number[],
-  facing: readonly { name: string; world: Quaternion; maxYaw: number }[],
+  facing: readonly { name: string; world: Quaternion; maxSwing: number }[],
 ): Map<string, TrackSamples> {
   const mixer = new AnimationMixer(model);
   const action = mixer.clipAction(clip);
@@ -970,48 +975,49 @@ function clipFrom(
 
 function captureFacing(
   model: Object3D,
-): { name: string; world: Quaternion; maxYaw: number }[] {
+): { name: string; world: Quaternion; maxSwing: number }[] {
   model.updateMatrixWorld(true);
   return TORSO_FACING.map((bone) => {
     const joint = requireBone(model, bone.name);
     return {
       name: bone.name,
       world: joint.getWorldQuaternion(new Quaternion()),
-      maxYaw: bone.maxYaw,
+      maxSwing: bone.maxSwing,
     };
   });
 }
 
 /**
- * The kick turns the pelvis under a chest that was compensating. Leaving that
- * hip yaw in the clip wrings the torso. Each spine bone stays within a small
- * yaw of the standing pose; the legs and arms keep the source motion.
+ * The kick folds the chest and rolls the head toward the hip. Legs and arms
+ * keep that motion. The torso only leans a little off the standing pose.
  */
 function keepFacing(
   model: Object3D,
-  facing: readonly { name: string; world: Quaternion; maxYaw: number }[],
+  facing: readonly { name: string; world: Quaternion; maxSwing: number }[],
 ): void {
   for (const bone of facing) {
     const joint = model.getObjectByName(bone.name);
     if (!joint) {
       continue;
     }
-    clampWorldYaw(joint, bone.world, bone.maxYaw);
+    clampSwing(joint, bone.world, bone.maxSwing);
     joint.updateMatrixWorld(true);
   }
 }
 
-function clampWorldYaw(bone: Object3D, standing: Quaternion, maxYaw: number): void {
+function clampSwing(bone: Object3D, standing: Quaternion, maxSwing: number): void {
   bone.updateWorldMatrix(true, false);
   bone.getWorldQuaternion(currentWorld);
-  const excess = yawDelta(currentWorld) - yawDelta(standing);
-  const wrapped = wrapPi(excess);
-  const clamped = Math.max(-maxYaw, Math.min(maxYaw, wrapped));
-  const remove = wrapped - clamped;
-  if (Math.abs(remove) < 1e-4) {
+  swingDelta.copy(standing).invert().multiply(currentWorld);
+  if (swingDelta.w < 0) {
+    swingDelta.set(-swingDelta.x, -swingDelta.y, -swingDelta.z, -swingDelta.w);
+  }
+  const angle = 2 * Math.acos(Math.min(1, swingDelta.w));
+  if (angle <= maxSwing || angle < 1e-4) {
     return;
   }
-  correctedWorld.setFromAxisAngle(worldUp, -remove).multiply(currentWorld);
+  posedQuat.copy(identityQuat).slerp(swingDelta, maxSwing / angle);
+  correctedWorld.copy(standing).multiply(posedQuat);
   const parent = bone.parent;
   if (!parent) {
     bone.quaternion.copy(correctedWorld);
@@ -1019,23 +1025,6 @@ function clampWorldYaw(bone: Object3D, standing: Quaternion, maxYaw: number): vo
   }
   parent.getWorldQuaternion(parentQuat);
   bone.quaternion.copy(parentQuat.invert()).multiply(correctedWorld);
-}
-
-function yawDelta(rotation: Quaternion): number {
-  yawForward.set(0, 0, 1).applyQuaternion(rotation);
-  return Math.atan2(yawForward.x, yawForward.z);
-}
-
-function wrapPi(angle: number): number {
-  const turn = Math.PI * 2;
-  let wrapped = angle % turn;
-  if (wrapped > Math.PI) {
-    wrapped -= turn;
-  }
-  if (wrapped < -Math.PI) {
-    wrapped += turn;
-  }
-  return wrapped;
 }
 
 interface DirtyBinding {
