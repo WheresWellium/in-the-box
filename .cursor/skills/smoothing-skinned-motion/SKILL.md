@@ -26,6 +26,7 @@ Skip this for ball flight, scoring, or the conversion rate.
 5. **Move the hips in metres, then convert.** `getWorldPosition`, add the metre offset, `parent.worldToLocal`. Bone `position` on this fox is centimetres under a 0.01 scale. Adding metres to that vector launches the body.
 6. **Sample aim without the shooter's yaw.** A dive solved under `rotation.y = π` aims the wrong way for the keeper. Same scale as the player, yaw 0, then play the clip under either facing.
 7. **Show the standing pose before the first `mixer.update`.** The file's bind pose is a T. Idle is kick frame 0. Apply it, then update.
+8. **Write the clip pose before adding a lean.** `mixer.update(0)` does not rewrite a bone whose keys did not change. Multiplying the chest again each frame turns that lean into a full spin. Dirty the mixer bindings, then apply the lean once.
 
 ## Quick reference
 
@@ -50,3 +51,4 @@ Skip this for ball flight, scoring, or the conversion rate.
 - `bone.position.x += worldDelta`
 - Aim vector `(0, -1, 0)` on `mixamorig*`
 - Dive keys recorded while the visual yaw is π
+- A chest or hip multiply that runs every frame on a scrubbed clip

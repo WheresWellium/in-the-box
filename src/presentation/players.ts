@@ -127,6 +127,22 @@ const axisX = new Vector3(1, 0, 0);
 const axisY = new Vector3(0, 1, 0);
 const axisZ = new Vector3(0, 0, 1);
 const layerQuat = new Quaternion();
+const posedQuat = new Quaternion();
+const bindDir = new Vector3();
+const worldUp = new Vector3(0, 1, 0);
+const yawForward = new Vector3();
+const correctedWorld = new Quaternion();
+const currentWorld = new Quaternion();
+
+/** Yaw the torso may leave the standing pose before it reads as a spin. */
+const TORSO_FACING: readonly { name: string; maxYaw: number }[] = [
+  { name: 'mixamorigHips', maxYaw: 0.45 },
+  { name: 'mixamorigSpine', maxYaw: 0.4 },
+  { name: 'mixamorigSpine1', maxYaw: 0.35 },
+  { name: 'mixamorigSpine2', maxYaw: 0.3 },
+  { name: 'mixamorigNeck', maxYaw: 0.4 },
+  { name: 'mixamorigHead', maxYaw: 0.55 },
+];
 
 /**
  * Loads the packed fox once. Tests pass the file bytes because Node cannot
@@ -262,10 +278,11 @@ export function createMatchPlayer(options: {
         if (action) {
           action.time = scrub;
         }
-        mixer.update(0);
-      } else {
-        mixer.update(seconds);
       }
+      // A zero time delta does not rewrite a keyed bone. Lean applied on top
+      // of the previous frame would keep turning the torso.
+      markMixerDirty(mixer);
+      mixer.update(scrub !== null ? 0 : seconds);
       applyLayers(bones.chest, aimX, aimY, power, curve, tellSide);
       if (gloves) {
         nudgeHand(bones.handL, gloveL.x, gloveL.y, gloveL.z);
@@ -455,8 +472,10 @@ function clipsFor(height: number, goalWidth: number, goalHeight: number): Animat
  */
 function buildAuthored(fox: FoxTemplate): AnimationClip[] {
   const probe = cloneSkeleton(fox.model);
+  poseClip(probe, fox.kick, 0);
+  const facing = captureFacing(probe);
   const contactTimes = sliceTimes(fox.kick, 0, KICK_CONTACT_S);
-  const runSamples = sampleBones(probe, fox.kick, contactTimes);
+  const runSamples = sampleBones(probe, fox.kick, contactTimes, facing);
   const idleHips = hipsVector(runSamples, 0);
   lockHips(runSamples, idleHips, idleHips.y);
   const runUp = clipFrom(
@@ -466,7 +485,7 @@ function buildAuthored(fox: FoxTemplate): AnimationClip[] {
   );
 
   const strikeTimes = sliceTimes(fox.kick, KICK_CONTACT_S, KICK_FOLLOW_S);
-  const strikeSamples = sampleBones(probe, fox.kick, strikeTimes);
+  const strikeSamples = sampleBones(probe, fox.kick, strikeTimes, facing);
   lockHips(strikeSamples, idleHips, idleHips.y);
   const strike = clipFrom(
     'strike',
@@ -474,13 +493,13 @@ function buildAuthored(fox: FoxTemplate): AnimationClip[] {
     strikeSamples,
   );
 
-  const standing = sampleBones(probe, fox.kick, [0]);
+  const standing = sampleBones(probe, fox.kick, [0], facing);
   lockHips(standing, idleHips, idleHips.y);
   const idle = holdClip('idle', standing, 1.6);
   const getUp = holdClip('get-up', standing, 0.4);
 
   const cheerTimes = sliceTimes(fox.wave, WAVE_START_S, WAVE_END_S);
-  const cheerSamples = sampleBones(probe, fox.wave, cheerTimes);
+  const cheerSamples = sampleBones(probe, fox.wave, cheerTimes, facing);
   lockHips(cheerSamples, idleHips, hipsVector(cheerSamples, 0).y);
   const cheer = clipFrom(
     'cheer',
@@ -541,8 +560,18 @@ function poseClip(model: Object3D, clip: AnimationClip, time: number): void {
   const action = mixer.clipAction(clip);
   action.play();
   action.time = time;
+  markMixerDirty(mixer);
   mixer.update(0);
+  const snapshot = allBones(model).map((bone) => ({
+    bone,
+    quaternion: bone.quaternion.clone(),
+    position: bone.position.clone(),
+  }));
   mixer.stopAllAction();
+  for (const item of snapshot) {
+    item.bone.quaternion.copy(item.quaternion);
+    item.bone.position.copy(item.position);
+  }
   model.updateMatrixWorld(true);
 }
 
@@ -688,7 +717,10 @@ function leanSpine(rig: ProbeRig, target: Vector3, amount: number): void {
   const sign = target.x === 0 ? 1 : Math.sign(target.x);
   const pitched = rest.clone();
   pitched.multiply(new Quaternion().setFromAxisAngle(axisX, 0.22 * amount));
-  pitched.multiply(new Quaternion().setFromAxisAngle(axisZ, -sign * 0.42 * amount));
+  pitched.multiply(new Quaternion().setFromAxisAngle(axisZ, -sign * 0.35 * amount));
+  if (pitched.dot(rest) < 0) {
+    pitched.set(-pitched.x, -pitched.y, -pitched.z, -pitched.w);
+  }
   rig.spine.quaternion.copy(pitched);
 }
 
@@ -728,27 +760,42 @@ function solveArm(
   }
   pole.normalize();
   const elbow = shoulder.clone().addScaledVector(toTarget, along).addScaledVector(pole, height);
-  const upperQuat = aimBone(upper, elbow);
+  const upperRest = upper.quaternion.clone();
+  const upperQuat = aimFromRest(upper, upperRest, elbow);
   upper.quaternion.copy(upperQuat);
   upper.updateMatrixWorld(true);
-  const foreQuat = aimBone(fore, target);
+  const foreRest = fore.quaternion.clone();
+  const foreQuat = aimFromRest(fore, foreRest, target);
   return { upper: upperQuat, fore: foreQuat };
 }
 
-function aimBone(bone: Object3D, target: Vector3): Quaternion {
+/**
+ * Point the bone's +Y at the target by rotating the standing pose the short way.
+ * Replacing the Mixamo rest quaternion spins the limb through a full turn.
+ */
+function aimFromRest(bone: Object3D, rest: Quaternion, target: Vector3): Quaternion {
   const origin = new Vector3();
   bone.getWorldPosition(origin);
   aimScratch.copy(target).sub(origin);
   if (bone.parent) {
     bone.parent.getWorldQuaternion(parentQuat);
-    aimScratch.applyQuaternion(parentQuat.invert());
+    aimScratch.applyQuaternion(parentQuat.clone().invert());
   }
   if (aimScratch.lengthSq() < 1e-8) {
-    return bone.quaternion.clone();
+    return rest.clone();
   }
   aimScratch.normalize();
-  aimQuat.setFromUnitVectors(downAxis, aimScratch);
-  return aimQuat.clone();
+  bindDir.copy(downAxis).applyQuaternion(rest);
+  if (bindDir.lengthSq() < 1e-8) {
+    return rest.clone();
+  }
+  bindDir.normalize();
+  aimQuat.setFromUnitVectors(bindDir, aimScratch);
+  posedQuat.copy(aimQuat).multiply(rest);
+  if (posedQuat.dot(rest) < 0) {
+    posedQuat.set(-posedQuat.x, -posedQuat.y, -posedQuat.z, -posedQuat.w);
+  }
+  return posedQuat.clone();
 }
 
 function jointLength(start: Object3D, end: Object3D): number {
@@ -832,6 +879,7 @@ function sampleBones(
   model: Object3D,
   clip: AnimationClip,
   times: readonly number[],
+  facing: readonly { name: string; world: Quaternion; maxYaw: number }[],
 ): Map<string, TrackSamples> {
   const mixer = new AnimationMixer(model);
   const action = mixer.clipAction(clip);
@@ -843,7 +891,9 @@ function sampleBones(
   }
   for (const time of times) {
     action.time = time;
+    markMixerDirty(mixer);
     mixer.update(0);
+    keepFacing(model, facing);
     for (const bone of bones) {
       const data = samples.get(bone.name);
       if (!data) {
@@ -916,6 +966,91 @@ function clipFrom(
   const clip = new AnimationClip(name, duration, tracks);
   clip.optimize();
   return clip;
+}
+
+function captureFacing(
+  model: Object3D,
+): { name: string; world: Quaternion; maxYaw: number }[] {
+  model.updateMatrixWorld(true);
+  return TORSO_FACING.map((bone) => {
+    const joint = requireBone(model, bone.name);
+    return {
+      name: bone.name,
+      world: joint.getWorldQuaternion(new Quaternion()),
+      maxYaw: bone.maxYaw,
+    };
+  });
+}
+
+/**
+ * The kick turns the pelvis under a chest that was compensating. Leaving that
+ * hip yaw in the clip wrings the torso. Each spine bone stays within a small
+ * yaw of the standing pose; the legs and arms keep the source motion.
+ */
+function keepFacing(
+  model: Object3D,
+  facing: readonly { name: string; world: Quaternion; maxYaw: number }[],
+): void {
+  for (const bone of facing) {
+    const joint = model.getObjectByName(bone.name);
+    if (!joint) {
+      continue;
+    }
+    clampWorldYaw(joint, bone.world, bone.maxYaw);
+    joint.updateMatrixWorld(true);
+  }
+}
+
+function clampWorldYaw(bone: Object3D, standing: Quaternion, maxYaw: number): void {
+  bone.updateWorldMatrix(true, false);
+  bone.getWorldQuaternion(currentWorld);
+  const excess = yawDelta(currentWorld) - yawDelta(standing);
+  const wrapped = wrapPi(excess);
+  const clamped = Math.max(-maxYaw, Math.min(maxYaw, wrapped));
+  const remove = wrapped - clamped;
+  if (Math.abs(remove) < 1e-4) {
+    return;
+  }
+  correctedWorld.setFromAxisAngle(worldUp, -remove).multiply(currentWorld);
+  const parent = bone.parent;
+  if (!parent) {
+    bone.quaternion.copy(correctedWorld);
+    return;
+  }
+  parent.getWorldQuaternion(parentQuat);
+  bone.quaternion.copy(parentQuat.invert()).multiply(correctedWorld);
+}
+
+function yawDelta(rotation: Quaternion): number {
+  yawForward.set(0, 0, 1).applyQuaternion(rotation);
+  return Math.atan2(yawForward.x, yawForward.z);
+}
+
+function wrapPi(angle: number): number {
+  const turn = Math.PI * 2;
+  let wrapped = angle % turn;
+  if (wrapped > Math.PI) {
+    wrapped -= turn;
+  }
+  if (wrapped < -Math.PI) {
+    wrapped += turn;
+  }
+  return wrapped;
+}
+
+interface DirtyBinding {
+  valueSize: number;
+  buffer: { [index: number]: number };
+}
+
+function markMixerDirty(mixer: AnimationMixer): void {
+  const internals = mixer as unknown as { _bindings: readonly DirtyBinding[] };
+  for (const binding of internals._bindings) {
+    const stride = binding.valueSize;
+    for (let index = stride; index < stride * 3; index += 1) {
+      binding.buffer[index] = Number.NaN;
+    }
+  }
 }
 
 function continuousQuaternions(values: number[]): void {
