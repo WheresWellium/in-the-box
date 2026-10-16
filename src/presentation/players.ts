@@ -149,6 +149,21 @@ const TORSO_FACING: readonly { name: string; maxSwing: number }[] = [
   { name: 'mixamorigHead', maxSwing: 0.35 },
 ];
 
+/** Arms may balance a kick. They may not windmill through the chest. */
+const ARM_FACING: readonly { name: string; maxSwing: number }[] = [
+  { name: 'mixamorigLeftArm', maxSwing: 1.05 },
+  { name: 'mixamorigRightArm', maxSwing: 1.05 },
+  { name: 'mixamorigLeftForeArm', maxSwing: 0.85 },
+  { name: 'mixamorigRightForeArm', maxSwing: 0.85 },
+  { name: 'mixamorigLeftHand', maxSwing: 0.6 },
+  { name: 'mixamorigRightHand', maxSwing: 0.6 },
+];
+
+const HELD_WITH_ARMS: readonly { name: string; maxSwing: number }[] = [
+  ...TORSO_FACING,
+  ...ARM_FACING,
+];
+
 /**
  * Loads the packed fox once. Tests pass the file bytes because Node cannot
  * decode the JPEG; the browser loads the real texture from the bundled URL.
@@ -289,8 +304,17 @@ export function createMatchPlayer(options: {
       // of the previous frame would keep turning the torso.
       markMixerDirty(mixer);
       mixer.update(scrub !== null ? 0 : seconds);
-      holdTorso(model, torsoHome);
-      applyLayers(bones.chest, aimX, aimY, power, curve, tellSide);
+      const reaching = clip.startsWith('dive-') || clip === 'catch';
+      holdTorso(model, torsoHome, !reaching);
+      if (clip === 'run-up' || clip === 'strike') {
+        const weight =
+          clip === 'run-up'
+            ? clamp01((scrub ?? 0) / CLIP_MARKERS.strikeContact)
+            : 1 - clamp01((actions.get('strike')?.time ?? 0) / 0.45) * 0.55;
+        poseStrike(model, torsoHome, weight, aimX, aimY);
+      } else if (!reaching) {
+        applyLayers(bones.chest, aimX, aimY, power, curve, tellSide);
+      }
       if (gloves) {
         nudgeHand(bones.handL, gloveL.x, gloveL.y, gloveL.z);
         nudgeHand(bones.handR, gloveR.x, gloveR.y, gloveR.z);
@@ -1064,7 +1088,7 @@ function captureFacing(
  * keep that motion. The torso only leans a little off the standing pose.
  */
 function rememberTorso(model: Object3D, home: Map<string, Quaternion>): void {
-  for (const spec of TORSO_FACING) {
+  for (const spec of HELD_WITH_ARMS) {
     const bone = model.getObjectByName(spec.name);
     if (bone) {
       home.set(spec.name, bone.quaternion.clone());
@@ -1072,9 +1096,13 @@ function rememberTorso(model: Object3D, home: Map<string, Quaternion>): void {
   }
 }
 
-/** Pull a keyed torso back to the standing pose when the source clip folds it. */
-function holdTorso(model: Object3D, home: Map<string, Quaternion>): void {
-  for (const spec of TORSO_FACING) {
+/**
+ * Pull a keyed bone back to the standing pose. Dives skip the arms so the
+ * save can still reach. A kick then writes its own balance on top.
+ */
+function holdTorso(model: Object3D, home: Map<string, Quaternion>, includeArms: boolean): void {
+  const specs = includeArms ? HELD_WITH_ARMS : TORSO_FACING;
+  for (const spec of specs) {
     const bone = model.getObjectByName(spec.name);
     const standing = home.get(spec.name);
     if (!bone || !standing) {
@@ -1091,6 +1119,52 @@ function holdTorso(model: Object3D, home: Map<string, Quaternion>): void {
     posedQuat.copy(identityQuat).slerp(swingDelta, spec.maxSwing / angle);
     bone.quaternion.copy(standing).multiply(posedQuat);
   }
+}
+
+/**
+ * Arcade strike shape. The right leg is the clip. The chest stays up and the
+ * arms balance: the free arm comes across, the kicking arm stays back.
+ */
+function poseStrike(
+  model: Object3D,
+  home: Map<string, Quaternion>,
+  weight: number,
+  aimX: number,
+  aimY: number,
+): void {
+  const pitch = clampRange((1.15 - aimY) * 0.06, -0.1, 0.16) * weight;
+  const yaw = clampRange(aimX * 0.04, -0.2, 0.2) * weight;
+  bendBone(model, home, 'mixamorigSpine2', axisX, pitch);
+  bendBone(model, home, 'mixamorigSpine2', axisY, yaw);
+  bendBone(model, home, 'mixamorigLeftArm', axisX, -0.45 * weight);
+  bendBone(model, home, 'mixamorigRightArm', axisX, -0.35 * weight);
+  bendBone(model, home, 'mixamorigLeftForeArm', axisX, -0.25 * weight);
+  bendBone(model, home, 'mixamorigRightForeArm', axisX, -0.2 * weight);
+}
+
+function bendBone(
+  model: Object3D,
+  home: Map<string, Quaternion>,
+  name: string,
+  axis: Vector3,
+  radians: number,
+): void {
+  const bone = model.getObjectByName(name);
+  const standing = home.get(name);
+  if (!bone || !standing) {
+    return;
+  }
+  if (name === 'mixamorigSpine2' && axis === axisY) {
+    layerQuat.setFromAxisAngle(axis, radians);
+    bone.quaternion.multiply(layerQuat);
+    return;
+  }
+  layerQuat.setFromAxisAngle(axis, radians);
+  bone.quaternion.copy(standing).multiply(layerQuat);
+}
+
+function clampRange(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
 }
 
 function keepFacing(
