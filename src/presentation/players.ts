@@ -448,8 +448,77 @@ function tintKeeper(mesh: Mesh): void {
     throw new Error('Fox captain material is not a physical material');
   }
   const tinted = source.clone();
-  tinted.color.set('#f6d48a');
+  const kit = keeperKitMap(source.map);
+  if (kit) {
+    tinted.map = kit;
+    tinted.color.set('#ffffff');
+  } else {
+    tinted.color.set('#c47a2a');
+  }
+  tinted.roughness = 0.72;
   mesh.material = tinted;
+}
+
+/**
+ * One file, two kits. Near-white texels are the chest discs; they become the
+ * keeper shirt instead of two lamps. Orange fur shifts to green so he is not
+ * a second copy of the shooter.
+ */
+function keeperKitMap(map: MeshPhysicalMaterial['map']): CanvasTexture | null {
+  if (typeof document === 'undefined' || !map) {
+    return null;
+  }
+  const image: unknown = map.image;
+  if (!isPaintable(image)) {
+    return null;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) {
+    return null;
+  }
+  context.drawImage(image, 0, 0, image.width, image.height);
+  const frame = context.getImageData(0, 0, image.width, image.height);
+  const pixels = frame.data;
+  for (let index = 0; index < pixels.length; index += 4) {
+    const red = pixels[index] ?? 0;
+    const green = pixels[index + 1] ?? 0;
+    const blue = pixels[index + 2] ?? 0;
+    const max = Math.max(red, green, blue);
+    const min = Math.min(red, green, blue);
+    const saturation = max === 0 ? 0 : (max - min) / max;
+    if (max > 200 && saturation < 0.18) {
+      pixels[index] = 24;
+      pixels[index + 1] = 72;
+      pixels[index + 2] = 54;
+    } else if (red > 150 && red > green + 35 && red > blue + 60) {
+      pixels[index] = Math.round(red * 0.22);
+      pixels[index + 1] = Math.min(255, Math.round(green * 0.4 + 78));
+      pixels[index + 2] = Math.round(blue * 0.28);
+    }
+  }
+  context.putImageData(frame, 0, 0);
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.flipY = map.flipY;
+  texture.wrapS = map.wrapS;
+  texture.wrapT = map.wrapT;
+  texture.anisotropy = map.anisotropy;
+  return texture;
+}
+
+function isPaintable(image: unknown): image is CanvasImageSource & { width: number; height: number } {
+  if (!image || typeof image !== 'object') {
+    return false;
+  }
+  if (!('width' in image) || !('height' in image)) {
+    return false;
+  }
+  const width = image.width;
+  const height = image.height;
+  return typeof width === 'number' && typeof height === 'number' && width > 1 && height > 1;
 }
 
 function requireBone(model: Object3D, name: string): Object3D {

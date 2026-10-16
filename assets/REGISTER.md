@@ -13,3 +13,4 @@ Generated at runtime, not stored as files:
 | Grass stripe texture | `src/presentation/pitch.ts`   | Canvas pixels, no third-party image     |
 | Crowd blocks         | `src/presentation/greybox.ts` | Instanced boxes, stand-in for the crowd |
 | Jersey number 9      | `src/presentation/players.ts` | Canvas plate on the shooter's back      |
+| Keeper kit           | `src/presentation/players.ts` | Recolor of the fox albedo: white chest becomes the shirt, orange shifts to green |
