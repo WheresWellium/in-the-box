@@ -24,8 +24,16 @@ export function bindMatchInput(
       skipReplay();
       return;
     }
+    if (!gate.live) {
+      actions.settleSkip = true;
+    }
     keys.add(event.code);
     offerKeeper();
+  });
+  window.addEventListener('pointerdown', () => {
+    if (!gate.live && !gate.replaying) {
+      actions.settleSkip = true;
+    }
   });
   window.addEventListener('keyup', (event) => {
     keys.delete(event.code);

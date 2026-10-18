@@ -30,6 +30,7 @@ export interface FlightFrame {
   phase: 'aiming' | 'run-up' | 'struck';
   runUp: number;
   power: number;
+  pressure: 0 | 1 | 2 | 3;
   curve: number;
   frameSeconds: number;
   reducedMotion: boolean;
@@ -133,7 +134,14 @@ function shoulderX(aspect: number): number {
 
 export function placeCamera(
   beat: CeremonyBeat,
-  input: { ballX: number; ballY: number; ballZ: number; runUp: number; reducedMotion: boolean },
+  input: {
+    ballX: number;
+    ballY: number;
+    ballZ: number;
+    runUp: number;
+    reducedMotion: boolean;
+    pressure?: 0 | 1 | 2 | 3;
+  },
   restPosition: Vector3,
   restLook: Vector3,
   targetPosition: Vector3,
@@ -141,6 +149,7 @@ export function placeCamera(
   spotDistance: number,
   offsetX: number,
 ): void {
+  const pinch = input.reducedMotion ? 0 : (input.pressure ?? 0) * 0.45;
   if (input.reducedMotion && (beat === 'place' || beat === 'charge' || beat === 'approach')) {
     targetPosition.set(offsetX, restPosition.y, restPosition.z);
     targetLook.copy(restLook);
@@ -148,11 +157,11 @@ export function placeCamera(
   }
   switch (beat) {
     case 'place':
-      targetPosition.set(offsetX * 1.08, restPosition.y + 0.42, restPosition.z + 1.8);
+      targetPosition.set(offsetX * 1.08, restPosition.y + 0.42, restPosition.z + 1.8 - pinch);
       targetLook.set(0, 1.2, 2.2);
       return;
     case 'charge':
-      targetPosition.set(offsetX, restPosition.y, restPosition.z);
+      targetPosition.set(offsetX, restPosition.y, restPosition.z - pinch);
       targetLook.copy(restLook);
       return;
     case 'approach': {

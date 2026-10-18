@@ -17,6 +17,8 @@ export interface ShotActions {
   release: boolean;
   /** Armed before the hold. The run-up pauses, then contact is late. */
   stutter: boolean;
+  /** Skip the rest of the result hold once it has been readable. */
+  settleSkip: boolean;
 }
 
 export function createShotActions(): ShotActions {
@@ -29,5 +31,6 @@ export function createShotActions(): ShotActions {
     curveAxis: 0,
     release: false,
     stutter: false,
+    settleSkip: false,
   };
 }

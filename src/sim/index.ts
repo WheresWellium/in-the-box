@@ -37,7 +37,7 @@ export {
   wobbleOffset,
 } from './shot-grade';
 export { createShotModel, type ShotModel, type ShotPhase, type ShotView } from './shot-model';
-export { RESULT_BEAT_TICKS } from '@/logic';
+export { RESULT_BEAT_TICKS, SKIP_BEAT_TICKS } from '@/logic';
 export { STUTTER_DELAY_S, stutterHoldTime, stutterProgress } from './strike-styles';
 export { Simulation } from './simulation';
 export { createSweepWatch, stepSweepWatch, watchLine, type SweepWatch } from './sweep-watch';

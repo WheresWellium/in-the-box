@@ -2,6 +2,7 @@ export { classifyKick, createKickResolver } from './kick-resolver';
 export {
   createShootout,
   RESULT_BEAT_TICKS,
+  SKIP_BEAT_TICKS,
   type Shootout,
   type ShootoutReset,
   type ShootoutView,

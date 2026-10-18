@@ -12,6 +12,12 @@ export interface Stingers {
   frame(): void;
   net(): void;
   glove(): void;
+  /** The ball is set on the spot. */
+  place(): void;
+  /** A shot that misses the goal. */
+  miss(): void;
+  /** A quiet pulse while the kick can decide the shootout. */
+  heartbeat(on: boolean): void;
   bed(pressure: number, moment: CrowdMoment): void;
 }
 
@@ -19,6 +25,7 @@ export function createStingers(): Stingers {
   let context: AudioContext | null = null;
   let crowdGain: GainNode | null = null;
   let murmur: AudioBufferSourceNode | null = null;
+  let nextBeat = 0;
 
   function audio(): AudioContext {
     if (!context) {
@@ -78,8 +85,35 @@ export function createStingers(): Stingers {
       if (live.state !== 'running') {
         return;
       }
-      tone(live, 740, live.currentTime, 0.16, 'triangle', 0.07, 420);
-      burst(live, live.currentTime, 0.05, 3200, 0.05);
+      const now = live.currentTime;
+      tone(live, 980, now, 0.18, 'triangle', 0.07, 420);
+      tone(live, 1460, now + 0.02, 0.22, 'sine', 0.04, 700);
+      burst(live, now, 0.08, 3400, 0.06);
+    },
+    place(): void {
+      const live = audio();
+      if (live.state !== 'running') {
+        return;
+      }
+      tone(live, 90, live.currentTime, 0.08, 'sine', 0.06, 40);
+    },
+    miss(): void {
+      const live = audio();
+      if (live.state !== 'running') {
+        return;
+      }
+      burst(live, live.currentTime, 0.28, 500, 0.08);
+    },
+    heartbeat(on: boolean): void {
+      if (!on || !context || context.state !== 'running') {
+        return;
+      }
+      const now = context.currentTime;
+      if (now < nextBeat) {
+        return;
+      }
+      nextBeat = now + 0.72;
+      tone(context, 54, now, 0.14, 'sine', 0.045, 32);
     },
     net(): void {
       const live = audio();

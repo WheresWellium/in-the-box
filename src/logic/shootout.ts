@@ -1,4 +1,4 @@
-import type { KickOutcome, PressureLevel, ShotResult, Side, System } from '@/core';
+import type { KickOutcome, PressureLevel, ShotActions, ShotResult, Side, System } from '@/core';
 import type { TuningConfig } from '@/data';
 
 import { applyKick, openingLine, type KickMark, type ShootoutLine } from './shootout-rules';
@@ -8,6 +8,9 @@ import { applyKick, openingLine, type KickMark, type ShootoutLine } from './shoo
  * 45 ticks is three quarters of a second. The ball's flight is already over.
  */
 export const RESULT_BEAT_TICKS = 45;
+
+/** The result can be skipped once it has been on screen for half a second. */
+export const SKIP_BEAT_TICKS = 30;
 
 export interface ShootoutReset {
   parkBall(): void;
@@ -48,7 +51,11 @@ export interface Shootout extends System {
  * Order 8. Best of five, early finish, sudden death (TDD B.7).
  * Side A is the human. They shoot, then the CPU shoots back.
  */
-export function createShootout(tuning: TuningConfig, reset: ShootoutReset): Shootout {
+export function createShootout(
+  tuning: TuningConfig,
+  reset: ShootoutReset,
+  actions?: ShotActions,
+): Shootout {
   const kicksPerSide = tuning.rules.kicksPerSide;
   const suddenDeathCap = tuning.rules.suddenDeathCap;
   let engaged = true;
@@ -129,7 +136,11 @@ export function createShootout(tuning: TuningConfig, reset: ShootoutReset): Shoo
       }
       if (beat > 0) {
         beat += 1;
-        if (beat >= RESULT_BEAT_TICKS) {
+        const hurry = actions?.settleSkip === true && beat >= SKIP_BEAT_TICKS;
+        if (beat >= RESULT_BEAT_TICKS || hurry) {
+          if (actions) {
+            actions.settleSkip = false;
+          }
           beat = 0;
           settling = false;
           beginNext();

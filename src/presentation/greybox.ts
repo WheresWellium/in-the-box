@@ -34,6 +34,8 @@ export interface ShotPicture {
   previewX: number;
   previewY: number;
   visible: boolean;
+  /** The aim mark. Hidden while the human is the keeper, so the shot is not given away. */
+  showAim: boolean;
   committed: boolean;
   runUp: number;
   reducedMotion: boolean;
@@ -67,6 +69,7 @@ export interface MatchScene {
   react(outcome: KickOutcome): void;
   pulseShake(): void;
   shake(camera: PerspectiveCamera): void;
+  setMood(sudden: boolean): void;
 }
 
 export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchScene {
@@ -74,7 +77,9 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
   scene.fog = new Fog(0x0e1a2b, 24, 62);
   scene.add(new HemisphereLight(0xb7c6d6, 0x1a4030, 0.62));
   scene.add(new AmbientLight(0xfff4e5, 0.22));
-  scene.add(keyLight(shadows));
+  const sun = keyLight(shadows);
+  scene.add(sun);
+  let suddenDeath = false;
 
   const ground = new Mesh(
     new PlaneGeometry(80, 80),
@@ -165,6 +170,8 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
       const lineBlend = reducedMotion ? 1 : 1 - Math.exp(-8 * Math.max(dt, 0.001));
       lineNow += (lineTarget - lineNow) * lineBlend;
       keeper.group.position.x += lineNow;
+      keeper.group.position.y += keeperHop(lineTime, keeperDiving, reducedMotion);
+      sun.intensity = suddenDeath && !reducedMotion ? 2.5 + Math.sin(lineTime * 7) * 0.12 : 2.5;
       if (shakeLeft > 0) {
         shakeLeft = Math.max(0, shakeLeft - dt / 0.15);
         shakeClock += dt;
@@ -172,8 +179,8 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
     },
     setShot(picture: ShotPicture): void {
       reducedMotion = picture.reducedMotion;
-      reticleLive = picture.visible && !picture.committed;
-      reticle.group.visible = picture.visible;
+      reticleLive = picture.visible && picture.showAim && !picture.committed;
+      reticle.group.visible = picture.visible && picture.showAim;
       reticle.group.position.set(picture.aimX, picture.aimY, 0.55);
       reticle.ink.color.set(picture.committed ? 0xfff6d8 : 0xf2c14e);
       const dx = picture.previewX - picture.aimX;
@@ -229,6 +236,9 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
       shooter.react('miss');
       keeper.react('reset');
     },
+    setMood(sudden: boolean): void {
+      suddenDeath = sudden;
+    },
     shake(camera: PerspectiveCamera): void {
       if (reducedMotion || shakeLeft <= 0) {
         return;
@@ -262,6 +272,14 @@ export function keeperLineOffset(time: number, diving: boolean, reducedMotion: b
     return 0;
   }
   return Math.sin(time * 1.2) * 0.16;
+}
+
+/** A small ready hop. The feet stay on the ground. */
+export function keeperHop(time: number, diving: boolean, reducedMotion: boolean): number {
+  if (diving || reducedMotion) {
+    return 0;
+  }
+  return Math.abs(Math.sin(time * 2.4)) * 0.035;
 }
 
 function keyLight(shadows: boolean): DirectionalLight {

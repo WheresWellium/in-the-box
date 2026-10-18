@@ -43,21 +43,26 @@ export function assembleSlice(
   simulation.register(createBallFlightSystem(tuning));
   simulation.register(createGoalCollisionSystem(tuning));
   simulation.register(createKickResolver());
-  const shootout = createShootout(tuning, {
-    parkBall(): void {
-      simulation.ballRecord().park(tuning.shot.spotDistanceM, tuning.ball.radiusM);
+  const shootout = createShootout(
+    tuning,
+    {
+      parkBall(): void {
+        simulation.ballRecord().park(tuning.shot.spotDistanceM, tuning.ball.radiusM);
+      },
+      prepare(role, pressure): void {
+        cpu.prepare(role, pressure);
+        shot.actions.aimX = null;
+        shot.actions.aimY = null;
+        shot.actions.nudgeX = 0;
+        shot.actions.nudgeY = 0;
+        shot.actions.powerHeld = false;
+        shot.actions.curveAxis = 0;
+        shot.actions.release = false;
+        shot.actions.settleSkip = false;
+      },
     },
-    prepare(role, pressure): void {
-      cpu.prepare(role, pressure);
-      shot.actions.aimX = null;
-      shot.actions.aimY = null;
-      shot.actions.nudgeX = 0;
-      shot.actions.nudgeY = 0;
-      shot.actions.powerHeld = false;
-      shot.actions.curveAxis = 0;
-      shot.actions.release = false;
-    },
-  });
+    shot.actions,
+  );
   simulation.register(shootout);
   return { shot, actions: shot.actions, keeper, cpu, shootout };
 }

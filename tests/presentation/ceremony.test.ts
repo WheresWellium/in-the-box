@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 
-import { ceremonyBeat, keeperLineOffset, placeCamera } from '@/presentation';
+import { ceremonyBeat, keeperHop, keeperLineOffset, placeCamera } from '@/presentation';
 import { crowdLevel } from '@/presentation/stingers';
 
 describe('penalty ceremony', () => {
@@ -50,6 +50,33 @@ describe('penalty ceremony', () => {
     expect(Math.abs(keeperLineOffset(1.2, false, false))).toBeGreaterThan(0.1);
     expect(keeperLineOffset(1.2, true, false)).toBe(0);
     expect(keeperLineOffset(1.2, false, true)).toBe(0);
+    expect(keeperHop(0.4, false, false)).toBeGreaterThan(0);
+    expect(keeperHop(0.4, true, false)).toBe(0);
+  });
+
+  it('pulls the camera in when the kick can decide the match', () => {
+    placeCamera(
+      'charge',
+      { ballX: 0, ballY: 1, ballZ: 8, runUp: 0, reducedMotion: false, pressure: 0 },
+      rest,
+      look,
+      position,
+      target,
+      8,
+      1.7,
+    );
+    const calm = position.z;
+    placeCamera(
+      'charge',
+      { ballX: 0, ballY: 1, ballZ: 8, runUp: 0, reducedMotion: false, pressure: 3 },
+      rest,
+      look,
+      position,
+      target,
+      8,
+      1.7,
+    );
+    expect(position.z).toBeLessThan(calm);
   });
 
   it('hushes the stand on the run-up and lifts it on a goal', () => {

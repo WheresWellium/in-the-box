@@ -11,6 +11,52 @@ export interface ScoreMark {
 
 const REGULATION = 5;
 
+export type DotRole = 'goal' | 'miss' | 'pending' | 'next';
+
+/** The kick about to be taken pulses. The ones already taken stay filled. */
+export function dotRoles(marks: readonly ('goal' | 'miss')[], taking: boolean): DotRole[] {
+  const count = Math.max(REGULATION, marks.length);
+  const roles: DotRole[] = [];
+  let armed = taking;
+  for (let index = 0; index < count; index += 1) {
+    const mark = marks[index];
+    if (mark === 'goal' || mark === 'miss') {
+      roles.push(mark);
+      continue;
+    }
+    if (armed) {
+      roles.push('next');
+      armed = false;
+      continue;
+    }
+    roles.push('pending');
+  }
+  return roles;
+}
+
+/** The line a deciding kick should read before the ball is dead. */
+export function bannerCopy(view: {
+  live: boolean;
+  winner: ScoreMark['winner'];
+  suddenDeath: boolean;
+  decisive: boolean;
+  humanShoots: boolean;
+}): string {
+  if (!view.live || view.winner !== null) {
+    return '';
+  }
+  if (view.suddenDeath && view.decisive) {
+    return view.humanShoots ? 'Sudden death · must score' : 'Sudden death · must save';
+  }
+  if (view.suddenDeath) {
+    return 'Sudden death';
+  }
+  if (view.decisive) {
+    return view.humanShoots ? 'Must score' : 'Must save';
+  }
+  return '';
+}
+
 /** Kick dots, the call, and rematch. The shell does not touch the simulation. */
 export function bindScoreboard(
   host: HTMLElement,
@@ -34,8 +80,8 @@ export function bindScoreboard(
   return {
     render(view: ScoreMark): void {
       turn.textContent = turnCopy(view);
-      paint(dotsA, view.marksA);
-      paint(dotsB, view.marksB);
+      paint(dotsA, dotRoles(view.marksA, view.humanShoots && view.live));
+      paint(dotsB, dotRoles(view.marksB, !view.humanShoots && view.live));
       if (view.winner) {
         call.hidden = false;
         call.dataset['call'] = 'winner';
@@ -99,22 +145,20 @@ function callCopy(call: 'goal' | 'save' | 'post' | 'miss'): string {
   }
 }
 
-function paint(host: HTMLElement, marks: readonly ('goal' | 'miss')[]): void {
-  const count = Math.max(REGULATION, marks.length);
-  while (host.childElementCount < count) {
+function paint(host: HTMLElement, roles: readonly DotRole[]): void {
+  while (host.childElementCount < roles.length) {
     const dot = document.createElement('span');
     dot.className = 'dot';
     host.appendChild(dot);
   }
-  while (host.childElementCount > count) {
+  while (host.childElementCount > roles.length) {
     host.lastElementChild?.remove();
   }
-  for (let index = 0; index < count; index += 1) {
+  for (let index = 0; index < roles.length; index += 1) {
     const dot = host.children.item(index);
     if (!(dot instanceof HTMLElement)) {
       continue;
     }
-    const mark = marks[index] ?? 'pending';
-    dot.dataset['mark'] = mark;
+    dot.dataset['mark'] = roles[index] ?? 'pending';
   }
 }

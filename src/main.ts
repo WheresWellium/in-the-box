@@ -32,6 +32,7 @@ import {
   supportsWebGL2,
 } from '@/platform';
 import {
+  bannerCopy,
   bindMatchInput,
   bindScoreboard,
   bindShotControls,
@@ -112,6 +113,7 @@ async function boot(): Promise<void> {
         : tuning.juice.hitStopNormalMs;
     stepper.holdTicks(ticksForMilliseconds(milliseconds));
     stingers.strike(event.contactQuality === 'perfect');
+    flash = reducedMotion ? 0.16 : 0.45;
   });
   simulation.events.on('BallHitFrame', () => {
     match.pulseFrame();
@@ -127,6 +129,8 @@ async function boot(): Promise<void> {
     } else if (event.result.outcome === 'save') {
       roarLeft = 0.7;
       stingers.glove();
+    } else if (event.result.outcome === 'miss') {
+      stingers.miss();
     }
   });
   simulation.events.on('ReplayRequested', () => {
@@ -142,6 +146,13 @@ async function boot(): Promise<void> {
   let replayLeft = 0;
   let roarLeft = 0;
   let whistled = false;
+  let flash = 0;
+  let paused = false;
+  const banner = document.querySelector('#banner');
+  const keeperCard = document.querySelector('#keeper-card');
+  const vignette = document.querySelector('#vignette');
+  const flashEl = document.querySelector('#flash');
+  const pauseEl = document.querySelector('#pause');
   const scoreHost = document.querySelector('#scoreboard');
   const scoreboard =
     !watching && scoreHost instanceof HTMLElement
@@ -270,12 +281,14 @@ async function boot(): Promise<void> {
       );
       match.sync(interpolated);
       const aim = shot.view();
+      const showAim = watching || shootout.view().humanShoots;
       match.setShot({
         aimX: aim.aimX,
         aimY: aim.aimY,
         previewX: aim.previewX,
         previewY: aim.previewY,
         visible: aim.phase !== 'struck',
+        showAim,
         committed: aim.phase === 'run-up',
         runUp: aim.runUpProgress,
         reducedMotion,
@@ -309,6 +322,9 @@ async function boot(): Promise<void> {
       if (placed) {
         if (!whistled) {
           whistled = stingers.whistle();
+          if (whistled) {
+            stingers.place();
+          }
         }
       } else {
         whistled = false;
@@ -318,6 +334,24 @@ async function boot(): Promise<void> {
         roarLeft = Math.max(0, roarLeft - frameSeconds);
       }
       stingers.bed(board.pressure, crowdMoment(roaring, aim.phase, simulation.ballView().state));
+      stingers.heartbeat(board.pressure >= 2 && board.live && !replay.playing());
+      const keeping = !watching && board.live && !board.humanShoots && !replay.playing();
+      if (keeperCard instanceof HTMLElement) {
+        keeperCard.hidden = !keeping;
+      }
+      if (banner instanceof HTMLElement) {
+        const line = bannerCopy(board);
+        banner.hidden = line.length === 0;
+        banner.textContent = line;
+      }
+      if (vignette instanceof HTMLElement) {
+        vignette.hidden = reducedMotion || board.pressure < 2 || board.winner !== null;
+      }
+      match.setMood(board.suddenDeath && board.winner === null);
+      if (flashEl instanceof HTMLElement) {
+        flash = Math.max(0, flash - frameSeconds * 2.8);
+        flashEl.style.opacity = String(flash);
+      }
       if (watching && tally instanceof HTMLElement) {
         tally.textContent = watchLine(sweepWatch);
       }
@@ -333,6 +367,7 @@ async function boot(): Promise<void> {
         grade: aim.timingGrade,
         timerRemainingS: aim.timerRemainingS,
         stutter: aim.stutter,
+        keeper: keeping,
       });
       const ball = findBall(interpolated);
       if (ball) {
@@ -356,6 +391,7 @@ async function boot(): Promise<void> {
             previewX: played.previewX,
             previewY: played.previewY,
             visible: played.visible,
+            showAim: true,
             committed: played.committed,
             runUp: played.runUp,
             reducedMotion,
@@ -405,6 +441,7 @@ async function boot(): Promise<void> {
           phase,
           runUp: played ? played.runUp : aim.runUpProgress,
           power: played ? played.power : aim.power,
+          pressure: board.pressure,
           curve: played ? played.curve : view.curve,
           frameSeconds,
           reducedMotion,
@@ -450,6 +487,17 @@ async function boot(): Promise<void> {
       resize();
       loop.setSuspended(false);
     },
+  });
+  window.addEventListener('keydown', (event) => {
+    if (event.code !== 'Escape' || watching || !inputGate.live) {
+      return;
+    }
+    paused = !paused;
+    loop.setUserPaused(paused);
+    if (pauseEl instanceof HTMLElement) {
+      pauseEl.hidden = !paused;
+    }
+    event.preventDefault();
   });
   loop.start();
 }

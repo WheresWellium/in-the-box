@@ -12,7 +12,7 @@ import {
   type TimingGrade,
 } from '@/core';
 import { launchSpeedForPower, type TuningConfig } from '@/data';
-import { RESULT_BEAT_TICKS } from '@/logic';
+import { RESULT_BEAT_TICKS, SKIP_BEAT_TICKS } from '@/logic';
 
 import {
   gradeForOffset,
@@ -243,7 +243,8 @@ export function createShotModel(
       return;
     }
     resultBeat += 1;
-    if (resultBeat >= RESULT_BEAT_TICKS) {
+    const hurry = actions.settleSkip && resultBeat >= SKIP_BEAT_TICKS;
+    if (resultBeat >= RESULT_BEAT_TICKS || hurry) {
       openAim();
     }
   }

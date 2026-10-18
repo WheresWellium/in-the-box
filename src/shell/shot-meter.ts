@@ -17,6 +17,8 @@ export interface ShotMeterFrame {
   grade: TimingGrade | null;
   timerRemainingS: number;
   stutter: boolean;
+  /** The human is in goal, so the shot meters stay off the screen. */
+  keeper?: boolean;
 }
 
 export interface MeterCopy {
@@ -30,6 +32,17 @@ export interface MeterCopy {
 }
 
 export function meterCopy(frame: ShotMeterFrame): MeterCopy {
+  if (frame.keeper) {
+    return {
+      visible: false,
+      timer: '',
+      timerKind: 'none',
+      status: '',
+      grade: null,
+      hint: '',
+      showHelp: false,
+    };
+  }
   switch (frame.phase) {
     case 'struck':
       return {

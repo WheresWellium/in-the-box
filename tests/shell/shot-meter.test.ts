@@ -37,6 +37,7 @@ describe('shot meter copy', () => {
     expect(runUp.hint).toBe('A driven shot, bending right');
     expect(runUp.showHelp).toBe(false);
     expect(meterCopy(frame({ phase: 'struck' })).visible).toBe(false);
+    expect(meterCopy(frame({ keeper: true, power: 0.8 })).visible).toBe(false);
   });
 
   it('puts the centre of the sweep in the middle of the track', () => {
