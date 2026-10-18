@@ -315,6 +315,7 @@ async function boot(): Promise<void> {
         overPowerStart: tuning.shot.overPowerStart,
         grade: aim.timingGrade,
         timerRemainingS: aim.timerRemainingS,
+        stutter: aim.stutter,
       });
       const ball = findBall(interpolated);
       if (ball) {

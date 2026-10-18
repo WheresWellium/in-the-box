@@ -49,6 +49,28 @@ describe('arcade rig', () => {
     }
   });
 
+  it('shifts its weight while a stutter run-up holds, then still plants', () => {
+    const player = figure('goal');
+    const pause = Math.floor(42 * 0.45) / 42;
+    player.stride(pause);
+    player.update(0);
+    const hips = player.group.getObjectByName('mixamorigHips');
+    if (!hips) {
+      throw new Error('Fox captain is missing its hips');
+    }
+    const dropped = hips.position.y;
+    player.stride(pause);
+    player.update(0.12);
+    expect(hips.position.y).toBeLessThan(dropped - 1);
+    player.stride(1);
+    player.update(0);
+    const foot = new Vector3();
+    player.group.updateMatrixWorld(true);
+    player.footWorld(foot);
+    const group = new Vector3().setFromMatrixPosition(player.group.matrixWorld);
+    expect(foot.z).toBeLessThan(group.z);
+  });
+
   it('plants the kicking foot toward the ball at contact', () => {
     const player = figure('goal');
     player.stride(1);

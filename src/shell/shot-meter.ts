@@ -16,6 +16,7 @@ export interface ShotMeterFrame {
   overPowerStart: number;
   grade: TimingGrade | null;
   timerRemainingS: number;
+  stutter: boolean;
 }
 
 export interface MeterCopy {
@@ -47,7 +48,9 @@ export function meterCopy(frame: ShotMeterFrame): MeterCopy {
         timerKind: 'run-up',
         status: gradeLabel(frame.grade),
         grade: frame.grade,
-        hint: describeStrike(frame.power, frame.curve),
+        hint: frame.stutter
+          ? 'Stutter. The run-up pauses, and contact comes late.'
+          : describeStrike(frame.power, frame.curve),
         showHelp: false,
       };
     case 'aiming': {
@@ -58,10 +61,11 @@ export function meterCopy(frame: ShotMeterFrame): MeterCopy {
         timerKind: timer === '' ? 'none' : 'clock',
         status: '',
         grade: null,
-        hint:
-          frame.power > 0.02
+        hint: frame.stutter
+          ? 'Stutter armed. The run-up will pause.'
+          : frame.power > 0.02
             ? describeStrike(frame.power, frame.curve)
-            : 'Hold to load. Release on the mark.',
+            : 'Q pauses the run-up. Hold to load. Release on the mark.',
         showHelp: frame.power > 0.02,
       };
     }
@@ -135,7 +139,8 @@ export function bindShotMeter(host: HTMLElement): ShotMeter {
   row.append(powerCol, timingCol, curveCol);
   const hint = paragraph('meters-hint');
   const help = paragraph('meters-help');
-  help.textContent = 'Mouse or arrows aim. Hold to load. A and D bend. Release on the mark.';
+  help.textContent =
+    'Q pauses the run-up. Mouse or arrows aim. Hold to load. A and D bend. Release on the mark.';
   host.append(timer, status, row, hint, help);
 
   timer.setAttribute('role', 'status');

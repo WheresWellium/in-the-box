@@ -15,6 +15,8 @@ export interface ShotActions {
   curveAxis: number;
   /** Rising edge of the release. The shot model clears it. */
   release: boolean;
+  /** Armed before the hold. The run-up pauses, then contact is late. */
+  stutter: boolean;
 }
 
 export function createShotActions(): ShotActions {
@@ -26,5 +28,6 @@ export function createShotActions(): ShotActions {
     powerHeld: false,
     curveAxis: 0,
     release: false,
+    stutter: false,
   };
 }

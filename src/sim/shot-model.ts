@@ -20,6 +20,7 @@ import {
   wobbleOffset,
   wobbleRadiusM,
 } from './shot-grade';
+import { STUTTER_DELAY_S, stutterProgress } from './strike-styles';
 
 export type ShotPhase = 'aiming' | 'run-up' | 'struck';
 
@@ -39,6 +40,7 @@ export interface ShotView {
   readonly contactTick: number | null;
   readonly timerRemainingS: number;
   readonly runUpProgress: number;
+  readonly stutter: boolean;
   readonly input: ShotInput | null;
 }
 
@@ -68,6 +70,7 @@ export function createShotModel(
   let curve = 0;
   let aimingTicks = 0;
   let runUpElapsed = 0;
+  let stuttering = false;
   let grade: TimingGrade | null = null;
   let autoShot = false;
   let confirmTick: number | null = null;
@@ -103,10 +106,9 @@ export function createShotModel(
       const arrival = expectedArrival();
       const timerTicks = ticksForSeconds(tuning.shot.shotTimerS);
       const remainingTicks = Math.max(0, timerTicks - aimingTicks);
-      const runUpTicks = Math.max(1, ticksForSeconds(tuning.shot.runUpS));
       let runUpProgress = 0;
       if (phase === 'run-up') {
-        runUpProgress = runUpElapsed / runUpTicks;
+        runUpProgress = stutterProgress(runUpElapsed, approachTicks(), delayTicks());
       } else if (phase === 'struck') {
         runUpProgress = 1;
       }
@@ -125,6 +127,7 @@ export function createShotModel(
         contactTick,
         timerRemainingS: remainingTicks / SIM_HZ,
         runUpProgress,
+        stutter: phase === 'aiming' ? actions.stutter : stuttering,
         input: locked,
       };
     },
@@ -132,7 +135,7 @@ export function createShotModel(
       if (confirmTick === null) {
         return null;
       }
-      return confirmTick + ticksForSeconds(tuning.shot.runUpS);
+      return confirmTick + approachTicks() + delayTicks();
     },
   };
   return model;
@@ -156,7 +159,7 @@ export function createShotModel(
 
   function windUp(context: TickContext): void {
     runUpElapsed += 1;
-    if (runUpElapsed >= ticksForSeconds(tuning.shot.runUpS) && locked) {
+    if (runUpElapsed >= approachTicks() + delayTicks() && locked) {
       strike(context, locked);
     }
   }
@@ -209,6 +212,7 @@ export function createShotModel(
     autoShot = automatic;
     confirmTick = context.tick;
     frozenMarker = offsetMs;
+    stuttering = actions.stutter;
     runUpElapsed = 0;
     context.events.publish({ type: 'ShotStarted', shooter: 'A', timingGrade });
   }
@@ -239,6 +243,7 @@ export function createShotModel(
     autoShot = false;
     confirmTick = null;
     contactTick = null;
+    stuttering = false;
     frozenMarker = null;
     locked = null;
     ignoreHold = actions.powerHeld;
@@ -278,6 +283,14 @@ export function createShotModel(
       x: quantizeMetres(clamp(x, -half, half)),
       y: quantizeMetres(clamp(y, minY, maxY)),
     };
+  }
+
+  function approachTicks(): number {
+    return Math.max(1, ticksForSeconds(tuning.shot.runUpS));
+  }
+
+  function delayTicks(): number {
+    return stuttering ? ticksForSeconds(STUTTER_DELAY_S) : 0;
   }
 }
 

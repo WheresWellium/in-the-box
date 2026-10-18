@@ -108,6 +108,11 @@ export function bindShotControls(
     if (!enabled() || event.repeat) {
       return;
     }
+    if (event.code === 'KeyQ') {
+      actions.stutter = !actions.stutter;
+      event.preventDefault();
+      return;
+    }
     if (event.code === 'Space') {
       keyHold = true;
       syncHold();

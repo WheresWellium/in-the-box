@@ -14,6 +14,7 @@ function frame(patch: Partial<ShotMeterFrame>): ShotMeterFrame {
     overPowerStart: 0.9,
     grade: null,
     timerRemainingS: 6,
+    stutter: false,
     ...patch,
   };
 }

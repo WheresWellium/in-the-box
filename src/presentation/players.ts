@@ -23,6 +23,8 @@ import {
   type Object3D,
 } from 'three';
 
+import { createInertiaBlend } from './anim/inertial';
+import { pinFootLive } from './anim/pose-session';
 import foxCaptainUrl from '../../assets/characters/fox-captain.glb?url';
 
 export const CLIP_MARKERS = {
@@ -226,6 +228,16 @@ export function createMatchPlayer(options: {
   let tellSide: 'left' | 'centre' | 'right' | null = null;
   let reaction: 'goal' | 'miss' | null = null;
   let reactionTime = 0;
+  let plantWeight = 0;
+  let plantCaptured = false;
+  let checkWeight = 0;
+  let holdScrub = Number.NaN;
+  const plantPoint = new Vector3();
+  const inertia = createInertiaBlend();
+  const checkAxis = new Vector3(1, 0, 0);
+  const checkSwing = new Quaternion();
+  const runUpTicks = Math.round(CLIP_MARKERS.strikeContact * 60);
+  const holdTime = (Math.floor(runUpTicks * 0.45) / runUpTicks) * CLIP_MARKERS.strikeContact;
   const gloveL = new Vector3();
   const gloveR = new Vector3();
   let gloves = false;
@@ -304,6 +316,9 @@ export function createMatchPlayer(options: {
       // of the previous frame would keep turning the torso.
       markMixerDirty(mixer);
       mixer.update(scrub !== null ? 0 : seconds);
+      inertia.apply(model, seconds);
+      applyCheckStep(updateCheckStep(seconds));
+      easePlant(seconds);
       const reaching = clip.startsWith('dive-') || clip === 'catch';
       holdTorso(model, torsoHome, !reaching);
       if (clip === 'run-up' || clip === 'strike') {
@@ -346,18 +361,22 @@ export function createMatchPlayer(options: {
     if (!next) {
       return;
     }
-    const previous = scrub === null ? actions.get(clip) : undefined;
+    const wasScrubbing = scrub !== null;
+    const previous = actions.get(clip);
     for (const [key, action] of actions) {
-      if (key !== name && action !== previous) {
+      if (key !== name) {
         action.stop();
       }
+    }
+    if (clip !== '' && clip !== name) {
+      inertia.noteSwitch(wasScrubbing ? 0.12 : 0.16);
     }
     next.reset();
     next.setLoop(loop ? LoopRepeat : LoopOnce, loop ? Infinity : 1);
     next.clampWhenFinished = true;
     next.play();
     if (previous && previous !== next) {
-      previous.crossFadeTo(next, 0.14, false);
+      previous.stop();
     }
     clip = name;
     scrub = null;
@@ -369,6 +388,9 @@ export function createMatchPlayer(options: {
       return;
     }
     if (clip !== name) {
+      if (scrub === null && clip !== '' && time <= 0.05) {
+        inertia.noteSwitch(0.12);
+      }
       for (const [key, action] of actions) {
         if (key !== name) {
           action.stop();
@@ -380,6 +402,74 @@ export function createMatchPlayer(options: {
       clip = name;
     }
     scrub = time;
+  }
+
+  function updateCheckStep(seconds: number): number {
+    const same =
+      clip === 'run-up' &&
+      scrub !== null &&
+      Math.abs(scrub - holdScrub) < 1e-4 &&
+      Math.abs(scrub - holdTime) < 0.02;
+    if (!same) {
+      holdScrub = scrub ?? Number.NaN;
+    }
+    const target = same && seconds > 0 ? 1 : 0;
+    const keep = seconds > 0 ? Math.exp(-(4 / 0.12) * seconds) : 1;
+    checkWeight = target + (checkWeight - target) * keep;
+    return checkWeight;
+  }
+
+  function applyCheckStep(weight: number): void {
+    if (weight <= 0.001) {
+      return;
+    }
+    const hips = model.getObjectByName('mixamorigHips');
+    const spine = model.getObjectByName('mixamorigSpine');
+    if (hips) {
+      hips.position.x += 1.6 * weight;
+      hips.position.y -= 2.4 * weight;
+    }
+    if (spine) {
+      checkSwing.setFromAxisAngle(checkAxis, 0.07 * weight);
+      spine.quaternion.multiply(checkSwing);
+    }
+  }
+
+  function easePlant(seconds: number): void {
+    const target = plantGoal();
+    if (target === 0 && plantWeight <= 0.02) {
+      plantCaptured = false;
+      plantWeight = 0;
+      return;
+    }
+    const foot = model.getObjectByName('mixamorigLeftFoot');
+    if (!plantCaptured && target === 1 && foot) {
+      foot.getWorldPosition(plantPoint);
+      plantCaptured = true;
+    }
+    const keep = seconds > 0 ? Math.exp(-(4 / 0.12) * seconds) : 1;
+    plantWeight = target + (plantWeight - target) * keep;
+    if (plantCaptured && plantWeight > 0.001) {
+      pinFootLive(model, 'L', plantPoint, plantWeight);
+    }
+  }
+
+  function plantGoal(): number {
+    if (clip === 'strike-stumble' || clip === 'strike-early') {
+      return 0;
+    }
+    if (clip === 'run-up' && (scrub ?? 0) >= CLIP_MARKERS.strikeContact * 0.35) {
+      return 1;
+    }
+    if (clip === 'strike') {
+      const action = actions.get(clip);
+      const duration = action?.getClip().duration ?? 0;
+      const time = action?.time ?? 0;
+      if (duration > 0 && time < duration * 0.55) {
+        return 1;
+      }
+    }
+    return 0;
   }
 }
 
@@ -533,7 +623,9 @@ function keeperKitMap(map: MeshPhysicalMaterial['map']): CanvasTexture | null {
   return texture;
 }
 
-function isPaintable(image: unknown): image is CanvasImageSource & { width: number; height: number } {
+function isPaintable(
+  image: unknown,
+): image is CanvasImageSource & { width: number; height: number } {
   if (!image || typeof image !== 'object') {
     return false;
   }
@@ -1069,9 +1161,7 @@ function clipFrom(
   return clip;
 }
 
-function captureFacing(
-  model: Object3D,
-): { name: string; world: Quaternion; maxSwing: number }[] {
+function captureFacing(model: Object3D): { name: string; world: Quaternion; maxSwing: number }[] {
   model.updateMatrixWorld(true);
   return TORSO_FACING.map((bone) => {
     const joint = requireBone(model, bone.name);
