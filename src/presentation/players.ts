@@ -228,6 +228,8 @@ export function createMatchPlayer(options: {
   let tellSide: 'left' | 'centre' | 'right' | null = null;
   let reaction: 'goal' | 'miss' | null = null;
   let reactionTime = 0;
+  let afterDive: 'cheer' | null = null;
+  let readyTime = 0;
   let plantWeight = 0;
   let plantCaptured = false;
   let checkWeight = 0;
@@ -276,7 +278,8 @@ export function createMatchPlayer(options: {
         return;
       }
       if (clip.startsWith('dive-') || clip === 'catch') {
-        play('get-up', false);
+        play(afterDive === 'cheer' ? 'cheer' : 'get-up', false);
+        afterDive = null;
       }
     },
     tell(side: 'left' | 'centre' | 'right' | null): void {
@@ -285,7 +288,20 @@ export function createMatchPlayer(options: {
     react(outcome: 'goal' | 'miss' | 'reset'): void {
       if (outcome === 'reset') {
         reaction = null;
+        afterDive = null;
         play('idle', true);
+        return;
+      }
+      if (options.role === 'keeper' && outcome === 'goal') {
+        afterDive = 'cheer';
+        reaction = null;
+        if (!clip.startsWith('dive-') && clip !== 'catch') {
+          play('cheer', false);
+        }
+        return;
+      }
+      if (options.role === 'keeper' && clip.startsWith('dive-')) {
+        afterDive = null;
         return;
       }
       reaction = outcome;
@@ -333,6 +349,12 @@ export function createMatchPlayer(options: {
       if (gloves) {
         nudgeHand(bones.handL, gloveL.x, gloveL.y, gloveL.z);
         nudgeHand(bones.handR, gloveR.x, gloveR.y, gloveR.z);
+      }
+      if (options.role === 'keeper' && clip === 'idle') {
+        readyTime += seconds;
+        const wave = Math.sin(readyTime * 2.1);
+        bendBone(model, torsoHome, 'mixamorigLeftArm', axisZ, 0.22 + wave * 0.07);
+        bendBone(model, torsoHome, 'mixamorigRightArm', axisZ, -(0.22 + wave * 0.07));
       }
     },
     handWorld(side: 'L' | 'R', out: Vector3): void {

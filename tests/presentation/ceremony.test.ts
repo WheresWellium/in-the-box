@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { Vector3 } from 'three';
+
+import { ceremonyBeat, keeperLineOffset, placeCamera } from '@/presentation';
+import { crowdLevel } from '@/presentation/stingers';
+
+describe('penalty ceremony', () => {
+  const rest = new Vector3(1.7, 2.02, 14.4);
+  const look = new Vector3(-0.08, 1.08, 1.3);
+  const position = new Vector3();
+  const target = new Vector3();
+
+  it('opens wide, settles on the charge, and pushes in on the run-up', () => {
+    expect(ceremonyBeat({ state: 'idle', phase: 'aiming', power: 0 })).toBe('place');
+    expect(ceremonyBeat({ state: 'idle', phase: 'aiming', power: 0.4 })).toBe('charge');
+    expect(ceremonyBeat({ state: 'idle', phase: 'run-up', power: 0.4 })).toBe('approach');
+    expect(ceremonyBeat({ state: 'in-flight', phase: 'struck', power: 0.4 })).toBe('flight');
+    expect(ceremonyBeat({ state: 'dead', phase: 'struck', power: 0.4 })).toBe('result');
+
+    place('place', 0);
+    const wide = position.z;
+    place('charge', 0);
+    const shoulder = position.z;
+    place('approach', 1);
+    const pushed = position.z;
+    expect(wide).toBeGreaterThan(shoulder);
+    expect(pushed).toBeLessThan(shoulder);
+
+    place('result', 0);
+    expect(position.z).toBeLessThan(8);
+    expect(target.z).toBeLessThan(2);
+  });
+
+  it('keeps a reduced-motion wait on the shoulder', () => {
+    placeCamera(
+      'place',
+      { ballX: 0, ballY: 0.2, ballZ: 8, runUp: 0, reducedMotion: true },
+      rest,
+      look,
+      position,
+      target,
+      8,
+      1.7,
+    );
+    expect(position.z).toBeCloseTo(rest.z, 5);
+  });
+
+  it('steps the keeper along the line until the dive', () => {
+    expect(keeperLineOffset(0, false, false)).toBeCloseTo(0, 5);
+    expect(Math.abs(keeperLineOffset(1.2, false, false))).toBeGreaterThan(0.1);
+    expect(keeperLineOffset(1.2, true, false)).toBe(0);
+    expect(keeperLineOffset(1.2, false, true)).toBe(0);
+  });
+
+  it('hushes the stand on the run-up and lifts it on a goal', () => {
+    expect(crowdLevel(2, 'hush')).toBeLessThan(crowdLevel(2, 'wait'));
+    expect(crowdLevel(2, 'roar')).toBeGreaterThan(crowdLevel(2, 'flight'));
+  });
+
+  function place(beat: 'place' | 'charge' | 'approach' | 'result', runUp: number): void {
+    placeCamera(
+      beat,
+      { ballX: 0.4, ballY: 1.1, ballZ: 0.3, runUp, reducedMotion: false },
+      rest,
+      look,
+      position,
+      target,
+      8,
+      1.7,
+    );
+  }
+});

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ShotResult } from '@/core';
 import { createDefaultTuning } from '@/data';
-import { assembleSlice, Simulation } from '@/sim';
+import { assembleSlice, RESULT_BEAT_TICKS, Simulation } from '@/sim';
 
 const tuning = createDefaultTuning();
 
@@ -31,7 +31,14 @@ describe('shootout match', () => {
     simulation.step();
     expect(shootout.view().scoreA).toBe(1);
     expect(shootout.view().marksA).toEqual(['goal']);
+    expect(shootout.view().settling).toBe(true);
+    expect(shootout.view().live).toBe(false);
+    expect(cpu.view().role).toBe('keep');
+    for (let tick = 0; tick < RESULT_BEAT_TICKS - 1; tick += 1) {
+      simulation.step();
+    }
     expect(shootout.view().humanShoots).toBe(false);
+    expect(shootout.view().settling).toBe(false);
     expect(cpu.view().role).toBe('shoot');
   });
 });

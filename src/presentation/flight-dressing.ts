@@ -19,11 +19,17 @@ export interface FlightDressing {
 
 export type FlightState = 'idle' | 'in-flight' | 'dead';
 
+/** Where the penalty camera is in the ritual. Presentation only. */
+export type CeremonyBeat = 'place' | 'charge' | 'approach' | 'flight' | 'result';
+
 export interface FlightFrame {
   ballX: number;
   ballY: number;
   ballZ: number;
   state: FlightState;
+  phase: 'aiming' | 'run-up' | 'struck';
+  runUp: number;
+  power: number;
   curve: number;
   frameSeconds: number;
   reducedMotion: boolean;
@@ -31,6 +37,27 @@ export interface FlightFrame {
   pathX: (index: number) => number;
   pathY: (index: number) => number;
   pathZ: (index: number) => number;
+}
+
+/** The wait is wide. The charge settles. The run-up pushes in. The result frames the goal. */
+export function ceremonyBeat(input: {
+  state: FlightState;
+  phase: FlightFrame['phase'];
+  power: number;
+}): CeremonyBeat {
+  if (input.state === 'in-flight') {
+    return 'flight';
+  }
+  if (input.phase === 'run-up') {
+    return 'approach';
+  }
+  if (input.phase === 'struck') {
+    return 'result';
+  }
+  if (input.power > 0.02) {
+    return 'charge';
+  }
+  return 'place';
 }
 
 /**
@@ -66,7 +93,8 @@ export function createFlightDressing(
 
   return {
     update(input: FlightFrame): void {
-      pose(
+      placeCamera(
+        ceremonyBeat(input),
         input,
         restPosition,
         restLook,
@@ -103,8 +131,9 @@ function shoulderX(aspect: number): number {
   return 1.7;
 }
 
-function pose(
-  input: FlightFrame,
+export function placeCamera(
+  beat: CeremonyBeat,
+  input: { ballX: number; ballY: number; ballZ: number; runUp: number; reducedMotion: boolean },
   restPosition: Vector3,
   restLook: Vector3,
   targetPosition: Vector3,
@@ -112,27 +141,57 @@ function pose(
   spotDistance: number,
   offsetX: number,
 ): void {
-  if (input.state === 'dead') {
-    targetPosition.set(offsetX * 0.5, 2.15, spotDistance + 5.6);
-    targetLook.set(input.ballX * 0.4, 1.05, Math.min(Math.max(input.ballZ, -0.6), 2.5));
+  if (input.reducedMotion && (beat === 'place' || beat === 'charge' || beat === 'approach')) {
+    targetPosition.set(offsetX, restPosition.y, restPosition.z);
+    targetLook.copy(restLook);
     return;
   }
-  if (input.state === 'in-flight') {
-    const progress = spotDistance <= 0 ? 1 : clamp01((spotDistance - input.ballZ) / spotDistance);
-    targetPosition.set(
-      offsetX + (input.ballX - offsetX) * progress * 0.15,
-      restPosition.y + progress * 0.65,
-      restPosition.z - progress * 0.45,
-    );
-    targetLook.set(
-      input.ballX * 0.42,
-      Math.max(1.02, Math.min(input.ballY, 2.05)),
-      Math.min(Math.max(input.ballZ, -0.2), 2.2),
-    );
-    return;
+  switch (beat) {
+    case 'place':
+      targetPosition.set(offsetX * 1.08, restPosition.y + 0.42, restPosition.z + 1.8);
+      targetLook.set(0, 1.2, 2.2);
+      return;
+    case 'charge':
+      targetPosition.set(offsetX, restPosition.y, restPosition.z);
+      targetLook.copy(restLook);
+      return;
+    case 'approach': {
+      const along = clamp01(input.runUp);
+      targetPosition.set(
+        offsetX * (1 - along * 0.22),
+        restPosition.y - along * 0.2,
+        restPosition.z - along * 1.25,
+      );
+      targetLook.set(restLook.x, restLook.y - along * 0.06, restLook.z - along * 0.35);
+      return;
+    }
+    case 'flight': {
+      const progress = spotDistance <= 0 ? 1 : clamp01((spotDistance - input.ballZ) / spotDistance);
+      targetPosition.set(
+        offsetX + (input.ballX - offsetX) * progress * 0.15,
+        restPosition.y + progress * 0.65,
+        restPosition.z - progress * 0.45,
+      );
+      targetLook.set(
+        input.ballX * 0.42,
+        Math.max(1.02, Math.min(input.ballY, 2.05)),
+        Math.min(Math.max(input.ballZ, -0.2), 2.2),
+      );
+      return;
+    }
+    case 'result':
+      targetPosition.set(offsetX * 0.42, 1.72, spotDistance * 0.55);
+      targetLook.set(
+        input.ballX * 0.55,
+        Math.max(0.7, Math.min(input.ballY, 1.8)),
+        Math.min(Math.max(input.ballZ, -0.4), 1.4),
+      );
+      return;
+    default: {
+      const never: never = beat;
+      throw new Error(`Unknown ceremony beat: ${String(never)}`);
+    }
   }
-  targetPosition.set(offsetX, restPosition.y, restPosition.z);
-  targetLook.copy(restLook);
 }
 
 function clamp01(value: number): number {

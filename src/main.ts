@@ -3,6 +3,7 @@ import {
   emptyBody,
   FixedStepper,
   ticksForMilliseconds,
+  type BallPhase,
   type BodySnapshot,
   type FrameAdvance,
 } from '@/core';
@@ -121,8 +122,10 @@ async function boot(): Promise<void> {
     match.react(event.result.outcome);
     match.pulseShake();
     if (event.result.outcome === 'goal') {
+      roarLeft = 1.1;
       stingers.net();
     } else if (event.result.outcome === 'save') {
+      roarLeft = 0.7;
       stingers.glove();
     }
   });
@@ -137,6 +140,8 @@ async function boot(): Promise<void> {
   const stingers = createStingers();
   const replay = createReplayBuffer();
   let replayLeft = 0;
+  let roarLeft = 0;
+  let whistled = false;
   const scoreHost = document.querySelector('#scoreboard');
   const scoreboard =
     !watching && scoreHost instanceof HTMLElement
@@ -300,7 +305,19 @@ async function boot(): Promise<void> {
       inputGate.live = !watching && board.live;
       inputGate.replaying = replay.playing();
       scoreboard?.render(board);
-      stingers.crowd(board.pressure);
+      const placed = board.live && aim.phase === 'aiming';
+      if (placed) {
+        if (!whistled) {
+          whistled = stingers.whistle();
+        }
+      } else {
+        whistled = false;
+      }
+      const roaring = roarLeft > 0;
+      if (roaring) {
+        roarLeft = Math.max(0, roarLeft - frameSeconds);
+      }
+      stingers.bed(board.pressure, crowdMoment(roaring, aim.phase, simulation.ballView().state));
       if (watching && tally instanceof HTMLElement) {
         tally.textContent = watchLine(sweepWatch);
       }
@@ -373,11 +390,21 @@ async function boot(): Promise<void> {
           );
         }
         match.present(frameSeconds);
+        const phase = played
+          ? played.committed
+            ? 'run-up'
+            : played.visible
+              ? 'aiming'
+              : 'struck'
+          : aim.phase;
         dressing.update({
           ballX: played ? played.ballX : ball.xMm / 1000,
           ballY: played ? played.ballY : ball.yMm / 1000,
           ballZ: played ? played.ballZ : ball.zMm / 1000,
           state: played ? played.state : view.state,
+          phase,
+          runUp: played ? played.runUp : aim.runUpProgress,
+          power: played ? played.power : aim.power,
           curve: played ? played.curve : view.curve,
           frameSeconds,
           reducedMotion,
@@ -425,6 +452,23 @@ async function boot(): Promise<void> {
     },
   });
   loop.start();
+}
+
+function crowdMoment(
+  roaring: boolean,
+  phase: 'aiming' | 'run-up' | 'struck',
+  ball: BallPhase,
+): 'wait' | 'hush' | 'flight' | 'roar' {
+  if (roaring) {
+    return 'roar';
+  }
+  if (phase === 'run-up') {
+    return 'hush';
+  }
+  if (ball === 'in-flight') {
+    return 'flight';
+  }
+  return 'wait';
 }
 
 function findBall(bodies: readonly BodySnapshot[]): BodySnapshot | undefined {

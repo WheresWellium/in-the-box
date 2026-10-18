@@ -7,6 +7,7 @@ import {
   gradeForOffset,
   markerOffsetMs,
   overPowerRiseM,
+  RESULT_BEAT_TICKS,
   Simulation,
   ticksForSeconds,
   wobbleOffset,
@@ -209,6 +210,10 @@ describe('shot model', () => {
       Math.hypot(ball.crossingX - input.finalTarget.x, ball.crossingY - input.finalTarget.y),
     ).toBeLessThan(0.05);
     expect(results[0]).toMatchObject({ type: 'KickResolved', result: { outcome: 'goal' } });
+    for (let tick = 0; tick < RESULT_BEAT_TICKS - 1; tick += 1) {
+      simulation.step();
+      expect(shot.view().phase).toBe('struck');
+    }
     simulation.step();
     expect(shot.view().phase).toBe('aiming');
     expect(shot.view().power).toBe(0);

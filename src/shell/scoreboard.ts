@@ -6,6 +6,7 @@ export interface ScoreMark {
   call: 'goal' | 'save' | 'post' | 'miss' | null;
   humanShoots: boolean;
   live: boolean;
+  settling: boolean;
 }
 
 const REGULATION = 5;
@@ -37,12 +38,15 @@ export function bindScoreboard(
       paint(dotsB, view.marksB);
       if (view.winner) {
         call.hidden = false;
+        call.dataset['call'] = 'winner';
         call.textContent = winnerCopy(view.winner);
-      } else if (view.call) {
+      } else if (view.call && !view.live) {
         call.hidden = false;
+        call.dataset['call'] = view.call;
         call.textContent = callCopy(view.call);
       } else {
         call.hidden = true;
+        delete call.dataset['call'];
       }
       rematch.hidden = view.winner === null;
     },
@@ -58,6 +62,9 @@ function turnCopy(view: ScoreMark): string {
   }
   if (view.winner === 'draw') {
     return 'Level after extra time';
+  }
+  if (view.settling) {
+    return '';
   }
   if (view.suddenDeath) {
     return view.humanShoots ? 'Sudden death · your kick' : 'Sudden death · keep';

@@ -306,9 +306,26 @@ body {
 }
 
 #call {
-  font-size: 28px;
+  position: fixed;
+  left: 50%;
+  top: 18%;
+  z-index: 2;
+  margin: 0;
+  transform: translateX(-50%);
+  font-size: clamp(56px, 11vw, 112px);
   font-weight: 600;
-  line-height: 1;
+  line-height: 0.85;
+  letter-spacing: 0.08em;
+  text-align: center;
+  color: #f4efe4;
+  text-shadow:
+    0 3px 0 rgb(8 16 28 / 80%),
+    0 0 24px rgb(8 16 28 / 45%);
+}
+
+#call[data-call='goal'],
+#call[data-call='winner'] {
+  color: #f2c14e;
 }
 
 #call[hidden],

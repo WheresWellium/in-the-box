@@ -2,14 +2,17 @@
  * Synthesised match sounds. No audio files, so nothing needs a licence.
  * The context starts on the first gesture, which browsers require.
  */
+export type CrowdMoment = 'wait' | 'hush' | 'flight' | 'roar';
+
 export interface Stingers {
   unlock(): void;
+  /** True once the whistle actually played. False while the context is still locked. */
+  whistle(): boolean;
   strike(perfect: boolean): void;
   frame(): void;
   net(): void;
   glove(): void;
-  whistle(): void;
-  crowd(pressure: number): void;
+  bed(pressure: number, moment: CrowdMoment): void;
 }
 
 export function createStingers(): Stingers {
@@ -44,7 +47,7 @@ export function createStingers(): Stingers {
       murmur.loop = true;
       const filter = live.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.value = 400;
+      filter.frequency.value = 420;
       crowdGain = live.createGain();
       crowdGain.gain.value = 0.02;
       murmur.connect(filter);
@@ -52,45 +55,147 @@ export function createStingers(): Stingers {
       crowdGain.connect(live.destination);
       murmur.start();
     },
+    whistle(): boolean {
+      if (!context || context.state !== 'running') {
+        return false;
+      }
+      const now = context.currentTime;
+      sweep(context, 1380, 1880, now, 0.16, 0.05);
+      sweep(context, 1760, 1420, now + 0.14, 0.18, 0.04);
+      return true;
+    },
     strike(perfect: boolean): void {
-      blip(audio(), perfect ? 520 : 340, 0.09, 'square', 0.08);
+      const live = audio();
+      if (live.state !== 'running') {
+        return;
+      }
+      const now = live.currentTime;
+      tone(live, perfect ? 96 : 78, now, 0.14, 'sine', perfect ? 0.2 : 0.16, 42);
+      burst(live, now, 0.045, perfect ? 2200 : 1400, 0.14);
     },
     frame(): void {
-      blip(audio(), 880, 0.12, 'triangle', 0.07);
+      const live = audio();
+      if (live.state !== 'running') {
+        return;
+      }
+      tone(live, 740, live.currentTime, 0.16, 'triangle', 0.07, 420);
+      burst(live, live.currentTime, 0.05, 3200, 0.05);
     },
     net(): void {
-      blip(audio(), 180, 0.16, 'sawtooth', 0.05);
+      const live = audio();
+      if (live.state !== 'running') {
+        return;
+      }
+      burst(live, live.currentTime, 0.22, 900, 0.16);
+      tone(live, 110, live.currentTime, 0.2, 'sine', 0.08, 50);
     },
     glove(): void {
-      blip(audio(), 140, 0.1, 'sine', 0.08);
+      const live = audio();
+      if (live.state !== 'running') {
+        return;
+      }
+      burst(live, live.currentTime, 0.07, 1600, 0.18);
+      tone(live, 180, live.currentTime, 0.08, 'sine', 0.06, 70);
     },
-    whistle(): void {
-      blip(audio(), 1320, 0.18, 'sine', 0.06);
-    },
-    crowd(pressure: number): void {
+    bed(pressure: number, moment: CrowdMoment): void {
       if (!crowdGain || !context) {
         return;
       }
-      crowdGain.gain.setTargetAtTime(0.015 + pressure * 0.02, context.currentTime, 0.1);
+      const level = crowdLevel(pressure, moment);
+      crowdGain.gain.setTargetAtTime(level, context.currentTime, 0.12);
     },
   };
 }
 
-function blip(
+/** The stand holds its breath on the run-up and comes in on the result. */
+export function crowdLevel(pressure: number, moment: CrowdMoment): number {
+  const weight = pressure < 0 ? 0 : pressure > 3 ? 3 : pressure;
+  switch (moment) {
+    case 'wait':
+      return 0.016 + weight * 0.012;
+    case 'hush':
+      return 0.005 + weight * 0.003;
+    case 'flight':
+      return 0.028 + weight * 0.016;
+    case 'roar':
+      return 0.06 + weight * 0.02;
+    default: {
+      const never: never = moment;
+      return never;
+    }
+  }
+}
+
+function sweep(
   context: AudioContext,
-  frequency: number,
+  from: number,
+  to: number,
+  when: number,
   seconds: number,
-  type: OscillatorType,
   volume: number,
 ): void {
   const oscillator = context.createOscillator();
   const gain = context.createGain();
-  oscillator.type = type;
-  oscillator.frequency.value = frequency;
-  gain.gain.setValueAtTime(volume, context.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + seconds);
+  oscillator.type = 'sine';
+  oscillator.frequency.setValueAtTime(from, when);
+  oscillator.frequency.exponentialRampToValueAtTime(to, when + seconds);
+  gain.gain.setValueAtTime(volume, when);
+  gain.gain.exponentialRampToValueAtTime(0.001, when + seconds);
   oscillator.connect(gain);
   gain.connect(context.destination);
-  oscillator.start();
-  oscillator.stop(context.currentTime + seconds);
+  oscillator.start(when);
+  oscillator.stop(when + seconds + 0.02);
+}
+
+function tone(
+  context: AudioContext,
+  frequency: number,
+  when: number,
+  seconds: number,
+  type: OscillatorType,
+  volume: number,
+  endFrequency: number,
+): void {
+  const oscillator = context.createOscillator();
+  const gain = context.createGain();
+  oscillator.type = type;
+  oscillator.frequency.setValueAtTime(frequency, when);
+  oscillator.frequency.exponentialRampToValueAtTime(Math.max(1, endFrequency), when + seconds);
+  gain.gain.setValueAtTime(volume, when);
+  gain.gain.exponentialRampToValueAtTime(0.001, when + seconds);
+  oscillator.connect(gain);
+  gain.connect(context.destination);
+  oscillator.start(when);
+  oscillator.stop(when + seconds + 0.02);
+}
+
+function burst(
+  context: AudioContext,
+  when: number,
+  seconds: number,
+  frequency: number,
+  volume: number,
+): void {
+  const length = Math.max(1, Math.floor(context.sampleRate * seconds));
+  const buffer = context.createBuffer(1, length, context.sampleRate);
+  const data = buffer.getChannelData(0);
+  let noise = 0x6d2b79f5;
+  for (let index = 0; index < data.length; index += 1) {
+    noise = Math.imul(noise ^ (noise >>> 15), 0x2c1b3c6d);
+    noise = Math.imul(noise ^ (noise >>> 12), 0x297a2d39);
+    data[index] = ((noise >>> 0) / 4294967295) * 2 - 1;
+  }
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  const filter = context.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = frequency;
+  const gain = context.createGain();
+  gain.gain.setValueAtTime(volume, when);
+  gain.gain.exponentialRampToValueAtTime(0.001, when + seconds);
+  source.connect(filter);
+  filter.connect(gain);
+  gain.connect(context.destination);
+  source.start(when);
+  source.stop(when + seconds + 0.02);
 }

@@ -4,6 +4,7 @@ import {
   quantizeMetres,
   quantizeMicro,
   SIM_HZ,
+  type BallPhase,
   type ShotActions,
   type ShotInput,
   type System,
@@ -11,6 +12,7 @@ import {
   type TimingGrade,
 } from '@/core';
 import { launchSpeedForPower, type TuningConfig } from '@/data';
+import { RESULT_BEAT_TICKS } from '@/logic';
 
 import {
   gradeForOffset,
@@ -70,6 +72,7 @@ export function createShotModel(
   let curve = 0;
   let aimingTicks = 0;
   let runUpElapsed = 0;
+  let resultBeat = 0;
   let stuttering = false;
   let grade: TimingGrade | null = null;
   let autoShot = false;
@@ -94,9 +97,7 @@ export function createShotModel(
           windUp(context);
           return;
         case 'struck':
-          if (context.ball.state === 'dead') {
-            openAim();
-          }
+          holdResult(context.ball.state);
           return;
         default:
           return assertNever(phase);
@@ -233,12 +234,27 @@ export function createShotModel(
     context.events.publish({ type: 'BallContact', contactQuality: shot.timingGrade });
   }
 
+  function holdResult(ball: BallPhase): void {
+    if (ball === 'idle') {
+      openAim();
+      return;
+    }
+    if (ball !== 'dead') {
+      return;
+    }
+    resultBeat += 1;
+    if (resultBeat >= RESULT_BEAT_TICKS) {
+      openAim();
+    }
+  }
+
   function openAim(): void {
     phase = 'aiming';
     power = 0;
     curve = 0;
     aimingTicks = 0;
     runUpElapsed = 0;
+    resultBeat = 0;
     grade = null;
     autoShot = false;
     confirmTick = null;

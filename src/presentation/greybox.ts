@@ -129,6 +129,9 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
   let reticleTime = 0;
   let reticleLive = false;
   let reducedMotion = false;
+  let keeperDiving = false;
+  let lineTime = 0;
+  let lineNow = 0;
 
   const orientation = new Quaternion();
   return {
@@ -157,6 +160,11 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
       reticle.group.scale.set(pulse, pulse, 1);
       shooter.update(dt);
       keeper.update(dt);
+      lineTime += dt;
+      const lineTarget = keeperLineOffset(lineTime, keeperDiving, reducedMotion);
+      const lineBlend = reducedMotion ? 1 : 1 - Math.exp(-8 * Math.max(dt, 0.001));
+      lineNow += (lineTarget - lineNow) * lineBlend;
+      keeper.group.position.x += lineNow;
       if (shakeLeft > 0) {
         shakeLeft = Math.max(0, shakeLeft - dt / 0.15);
         shakeClock += dt;
@@ -188,6 +196,7 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
       }
     },
     setKeeper(picture: KeeperPicture): void {
+      keeperDiving = picture.zone !== null || picture.progress > 0;
       keeper.dive(picture.zone, picture.progress, picture.caught);
       keeper.reach(
         picture.leftX,
@@ -245,6 +254,14 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
       }
     },
   };
+}
+
+/** A small step along the line while the keeper is waiting. The dive returns to centre. */
+export function keeperLineOffset(time: number, diving: boolean, reducedMotion: boolean): number {
+  if (diving || reducedMotion) {
+    return 0;
+  }
+  return Math.sin(time * 1.2) * 0.16;
 }
 
 function keyLight(shadows: boolean): DirectionalLight {

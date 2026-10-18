@@ -71,6 +71,18 @@ describe('arcade rig', () => {
     expect(foot.z).toBeLessThan(group.z);
   });
 
+  it('opens the keeper arms while waiting on the line', () => {
+    const player = figure('field');
+    player.update(0);
+    const arm = player.group.getObjectByName('mixamorigLeftArm');
+    if (!arm) {
+      throw new Error('Fox captain is missing its left arm');
+    }
+    const resting = arm.quaternion.w;
+    player.update(0.4);
+    expect(arm.quaternion.w).not.toBeCloseTo(resting, 3);
+  });
+
   it('plants the kicking foot toward the ball at contact', () => {
     const player = figure('goal');
     player.stride(1);

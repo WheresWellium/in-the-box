@@ -3,6 +3,12 @@ import type { TuningConfig } from '@/data';
 
 import { applyKick, openingLine, type KickMark, type ShootoutLine } from './shootout-rules';
 
+/**
+ * How long the net, the dive, and the reaction stay up before the next taker.
+ * 45 ticks is three quarters of a second. The ball's flight is already over.
+ */
+export const RESULT_BEAT_TICKS = 45;
+
 export interface ShootoutReset {
   parkBall(): void;
   prepare(role: 'idle' | 'keep' | 'shoot', pressure: PressureLevel): void;
@@ -24,6 +30,8 @@ export interface ShootoutView {
   humanShoots: boolean;
   /** Accept a new shot or a new dive. */
   live: boolean;
+  /** The kick is finished and the picture is still holding the result. */
+  settling: boolean;
   replaying: boolean;
   call: KickOutcome | null;
 }
@@ -49,6 +57,8 @@ export function createShootout(tuning: TuningConfig, reset: ShootoutReset): Shoo
   let replayHold = false;
   let replayDone = false;
   let restart = false;
+  let beat = 0;
+  let settling = false;
   let line: ShootoutLine = openingLine(kicksPerSide);
   let call: KickOutcome | null = null;
 
@@ -64,13 +74,15 @@ export function createShootout(tuning: TuningConfig, reset: ShootoutReset): Shoo
       pending = null;
       replayHold = false;
       replayDone = false;
+      beat = 0;
+      settling = false;
       restart = true;
     },
     finishReplay(): void {
       replayDone = true;
     },
     view(): ShootoutView {
-      const open = line.winner === null && !replayHold;
+      const open = line.winner === null && !replayHold && !settling;
       return {
         scoreA: line.scoreA,
         scoreB: line.scoreB,
@@ -84,6 +96,7 @@ export function createShootout(tuning: TuningConfig, reset: ShootoutReset): Shoo
         decisive: line.decisive,
         humanShoots: line.next === 'A' && open,
         live: engaged && open,
+        settling,
         replaying: replayHold,
         call,
       };
@@ -112,6 +125,15 @@ export function createShootout(tuning: TuningConfig, reset: ShootoutReset): Shoo
         replayHold = false;
         replayDone = false;
         beginNext();
+        return;
+      }
+      if (beat > 0) {
+        beat += 1;
+        if (beat >= RESULT_BEAT_TICKS) {
+          beat = 0;
+          settling = false;
+          beginNext();
+        }
         return;
       }
       if (!pending) {
@@ -151,7 +173,8 @@ export function createShootout(tuning: TuningConfig, reset: ShootoutReset): Shoo
         replayHold = true;
         return;
       }
-      beginNext();
+      beat = 1;
+      settling = true;
     },
   };
 
