@@ -19,6 +19,14 @@ export function fillInterpolatedBodies(
     }
     const prior = previous[index] ?? next;
     copyBody(next, output);
+    const jumpMm = Math.max(
+      Math.abs(next.xMm - prior.xMm),
+      Math.abs(next.yMm - prior.yMm),
+      Math.abs(next.zMm - prior.zMm),
+    );
+    if (jumpMm > 2000) {
+      continue;
+    }
     output.xMm = prior.xMm + (next.xMm - prior.xMm) * blend;
     output.yMm = prior.yMm + (next.yMm - prior.yMm) * blend;
     output.zMm = prior.zMm + (next.zMm - prior.zMm) * blend;

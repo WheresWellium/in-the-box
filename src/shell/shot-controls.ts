@@ -27,28 +27,41 @@ export function bindShotControls(
   actions: ShotActions,
   aimAt: AimAt,
   enabled: () => boolean = () => true,
-): void {
+): { poll(): void } {
   const keys = new Set<string>();
   let keyHold = false;
   let pointerHold = false;
+  let lastPointerX = 0;
+  let lastPointerY = 0;
+  let lastTouch = false;
+  let hasPointer = false;
+  let wasEnabled = false;
 
-  const place = (event: PointerEvent): void => {
-    if (!enabled()) {
+  const applyPointer = (): void => {
+    if (!enabled() || !hasPointer) {
       return;
     }
     const rect = canvas.getBoundingClientRect();
     const hit = aimAt(
-      event.clientX - rect.left,
-      event.clientY - rect.top,
+      lastPointerX - rect.left,
+      lastPointerY - rect.top,
       rect.width,
       rect.height,
-      event.pointerType === 'touch',
+      lastTouch,
     );
     if (!hit) {
       return;
     }
     actions.aimX = hit.x;
     actions.aimY = hit.y;
+  };
+
+  const place = (event: PointerEvent): void => {
+    lastPointerX = event.clientX;
+    lastPointerY = event.clientY;
+    lastTouch = event.pointerType === 'touch';
+    hasPointer = true;
+    applyPointer();
   };
 
   const syncHold = (): void => {
@@ -145,6 +158,27 @@ export function bindShotControls(
       event.preventDefault();
     }
   });
+
+  window.addEventListener('blur', () => {
+    keyHold = false;
+    pointerHold = false;
+    keys.clear();
+  });
+
+  return {
+    poll(): void {
+      const now = enabled();
+      if (now && !wasEnabled) {
+        applyPointer();
+      }
+      if (!now && wasEnabled) {
+        keyHold = false;
+        pointerHold = false;
+        keys.clear();
+      }
+      wasEnabled = now;
+    },
+  };
 }
 
 function down(keys: ReadonlySet<string>, codes: ReadonlySet<string>): boolean {

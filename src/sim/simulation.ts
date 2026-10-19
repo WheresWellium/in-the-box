@@ -37,6 +37,8 @@ export class Simulation {
   private stepping = false;
   private readonly ball = new BallRecord();
   private readonly keeper = new KeeperRecord();
+  private spotDistanceM = 8;
+  private ballRadiusM = 0.11;
 
   constructor(readonly seed: number) {
     this.rng = new SeededRng(seed);
@@ -67,6 +69,8 @@ export class Simulation {
 
   stage(tuning: TuningConfig): void {
     this.assertMutable();
+    this.spotDistanceM = tuning.shot.spotDistanceM;
+    this.ballRadiusM = tuning.ball.radiusM;
     stageSlice(this.store, tuning);
     this.ball.park(tuning.shot.spotDistanceM, tuning.ball.radiusM);
     this.resizeBuffers();
@@ -76,6 +80,19 @@ export class Simulation {
 
   ballView(): BallView {
     return this.ball.view();
+  }
+
+  parkBall(): void {
+    this.ball.park(this.spotDistanceM, this.ballRadiusM);
+    const id = this.store.idOf('ball');
+    const transform = this.store.transform(id);
+    transform.x = this.ball.x;
+    transform.y = this.ball.y;
+    transform.z = this.ball.z;
+    transform.qx = this.ball.qx;
+    transform.qy = this.ball.qy;
+    transform.qz = this.ball.qz;
+    transform.qw = this.ball.qw;
   }
 
   /** Tests and the launch slot. The picture uses ballView. */

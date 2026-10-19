@@ -137,6 +137,7 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
   let keeperDiving = false;
   let lineTime = 0;
   let lineNow = 0;
+  let shooterStep = 0;
 
   const orientation = new Quaternion();
   return {
@@ -171,6 +172,9 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
       lineNow += (lineTarget - lineNow) * lineBlend;
       keeper.group.position.x += lineNow;
       keeper.group.position.y += keeperHop(lineTime, keeperDiving, reducedMotion);
+      if (!reducedMotion && shooterStep === 0) {
+        shooter.group.position.y += Math.abs(Math.sin(lineTime * 1.9)) * 0.012;
+      }
       sun.intensity = suddenDeath && !reducedMotion ? 2.5 + Math.sin(lineTime * 7) * 0.12 : 2.5;
       if (shakeLeft > 0) {
         shakeLeft = Math.max(0, shakeLeft - dt / 0.15);
@@ -195,6 +199,7 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
       } else {
         shooter.stride(0);
       }
+      shooterStep = picture.runUp;
       const shooterActor = actors.get('shooter');
       if (shooterActor && picture.runUp > 0) {
         const rest = tuning.shot.spotDistanceM + tuning.shot.shooterStandOffM;

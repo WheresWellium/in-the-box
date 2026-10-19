@@ -47,7 +47,7 @@ export function assembleSlice(
     tuning,
     {
       parkBall(): void {
-        simulation.ballRecord().park(tuning.shot.spotDistanceM, tuning.ball.radiusM);
+        simulation.parkBall();
       },
       prepare(role, pressure): void {
         cpu.prepare(role, pressure);

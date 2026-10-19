@@ -38,10 +38,15 @@ export function bindMatchInput(
   window.addEventListener('keyup', (event) => {
     keys.delete(event.code);
   });
+  window.addEventListener('blur', () => {
+    keys.clear();
+  });
   return {
     poll(): void {
       if (gate.humanShoots || !gate.live) {
         committed = false;
+      } else {
+        offerKeeper();
       }
       const pads = navigator.getGamepads();
       const pad = pads[0] ?? null;

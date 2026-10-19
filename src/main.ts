@@ -192,23 +192,23 @@ async function boot(): Promise<void> {
   const matchInput = bindMatchInput(actions, inputGate, commitDive, () => {
     replayLeft = 0;
   });
-  if (!watching) {
-    bindShotControls(
-      canvas,
-      actions,
-      (localX, localY, viewWidth, viewHeight, touch) => {
-        const hit = aimOnGoalPlane(match.camera, localX, localY, viewWidth, viewHeight);
-        if (!hit) {
-          return null;
-        }
-        if (!touch) {
-          return hit;
-        }
-        return { x: hit.x, y: hit.y + tuning.shot.aimTouchOffsetM };
-      },
-      () => inputGate.humanShoots && inputGate.live,
-    );
-  }
+  const shotControls = !watching
+    ? bindShotControls(
+        canvas,
+        actions,
+        (localX, localY, viewWidth, viewHeight, touch) => {
+          const hit = aimOnGoalPlane(match.camera, localX, localY, viewWidth, viewHeight);
+          if (!hit) {
+            return null;
+          }
+          if (!touch) {
+            return hit;
+          }
+          return { x: hit.x, y: hit.y + tuning.shot.aimTouchOffsetM };
+        },
+        () => inputGate.humanShoots && inputGate.live,
+      )
+    : null;
   const stepper = new FixedStepper();
   const interpolated = snapshotSlots(simulation.currentBodies());
   const frames = createFrameMeter();
@@ -236,6 +236,7 @@ async function boot(): Promise<void> {
 
   const loop = new BrowserLoop(stepper, {
     step: () => {
+      shotControls?.poll();
       matchInput.poll();
       if (replay.playing()) {
         return;

@@ -364,6 +364,11 @@ export function createMatchPlayer(options: {
         const wave = Math.sin(readyTime * 2.1);
         bendBone(model, torsoHome, 'mixamorigLeftArm', axisZ, 0.22 + wave * 0.07);
         bendBone(model, torsoHome, 'mixamorigRightArm', axisZ, -(0.22 + wave * 0.07));
+      } else if (options.role === 'shooter' && clip === 'idle') {
+        readyTime += seconds;
+        const breath = Math.sin(readyTime * 1.85);
+        bendBone(model, torsoHome, 'mixamorigLeftArm', axisZ, 0.08 + breath * 0.025);
+        bendBone(model, torsoHome, 'mixamorigRightArm', axisZ, -(0.08 + breath * 0.025));
       }
     },
     handWorld(side: 'L' | 'R', out: Vector3): void {
