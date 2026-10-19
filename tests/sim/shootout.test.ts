@@ -62,4 +62,68 @@ describe('shootout match', () => {
     expect(cpu.view().role).toBe('shoot');
     expect(actions.settleSkip).toBe(false);
   });
+
+  it('resets the ball, shot model, and score after every goal across all five turns', () => {
+    const simulation = new Simulation(19);
+    simulation.stage(tuning);
+    const { shot, actions, keeper, cpu, shootout } = assembleSlice(simulation, tuning);
+    cpu.assign({ role: 'keep', personality: 'rookie', difficulty: 'normal' });
+    simulation.sealMatch();
+
+    for (let round = 0; round < 5; round += 1) {
+      expect(shootout.view().humanShoots).toBe(true);
+      expect(shootout.view().live).toBe(true);
+      expect(shot.view().phase).toBe('aiming');
+      expect(simulation.ballView().state).toBe('idle');
+      expect(simulation.ballView().z).toBeCloseTo(tuning.shot.spotDistanceM, 3);
+
+      actions.aimX = round % 2 === 0 ? -2.35 : 2.35;
+      actions.aimY = 1.85;
+      actions.powerHeld = true;
+      for (let tick = 0; tick < 36; tick += 1) {
+        simulation.step();
+      }
+      actions.powerHeld = false;
+      actions.release = true;
+      for (
+        let tick = 0;
+        tick < 300 && !shootout.view().settling && shootout.view().winner === null;
+        tick += 1
+      ) {
+        simulation.step();
+      }
+      expect(shootout.view().marksA).toHaveLength(round + 1);
+      if (shootout.view().winner !== null) {
+        break;
+      }
+      while (shootout.view().settling) {
+        simulation.step();
+      }
+
+      expect(shootout.view().humanShoots).toBe(false);
+      expect(shootout.view().live).toBe(true);
+      expect(shot.view().phase).toBe('aiming');
+      expect(simulation.ballView().state).toBe('idle');
+      expect(simulation.ballView().z).toBeCloseTo(tuning.shot.spotDistanceM, 3);
+
+      keeper.commit(round % 2 === 0 ? 'low-left' : 'low-right', 0);
+      for (
+        let tick = 0;
+        tick < 300 && !shootout.view().settling && shootout.view().winner === null;
+        tick += 1
+      ) {
+        simulation.step();
+      }
+      expect(shootout.view().marksB).toHaveLength(round + 1);
+      if (shootout.view().winner !== null) {
+        break;
+      }
+      while (shootout.view().settling) {
+        simulation.step();
+      }
+    }
+
+    expect(shootout.view().marksA.length).toBeGreaterThanOrEqual(3);
+    expect(shootout.view().scoreA + shootout.view().scoreB).toBeGreaterThan(0);
+  });
 });

@@ -228,7 +228,7 @@ export function createMatchPlayer(options: {
   let tellSide: 'left' | 'centre' | 'right' | null = null;
   let reaction: 'goal' | 'miss' | null = null;
   let reactionTime = 0;
-  let afterDive: 'cheer' | null = null;
+  let afterDive: 'cheer' | 'idle' | null = null;
   let readyTime = 0;
   let plantWeight = 0;
   let plantCaptured = false;
@@ -278,8 +278,16 @@ export function createMatchPlayer(options: {
         return;
       }
       if (clip.startsWith('dive-') || clip === 'catch') {
-        play(afterDive === 'cheer' ? 'cheer' : 'get-up', false);
+        if (afterDive === 'cheer') {
+          afterDive = null;
+          reaction = 'goal';
+          reactionTime = 0;
+          play('cheer', false);
+          return;
+        }
         afterDive = null;
+        reaction = null;
+        play('idle', true);
       }
     },
     tell(side: 'left' | 'centre' | 'right' | null): void {
@@ -294,14 +302,15 @@ export function createMatchPlayer(options: {
       }
       if (options.role === 'keeper' && outcome === 'goal') {
         afterDive = 'cheer';
-        reaction = null;
         if (!clip.startsWith('dive-') && clip !== 'catch') {
+          reaction = 'goal';
+          reactionTime = 0;
           play('cheer', false);
         }
         return;
       }
       if (options.role === 'keeper' && clip.startsWith('dive-')) {
-        afterDive = null;
+        afterDive = 'idle';
         return;
       }
       reaction = outcome;
@@ -528,7 +537,7 @@ async function packedFoxBytes(): Promise<ArrayBuffer | null> {
     return null;
   }
   const parts = manifest.parts;
-  if (!Array.isArray(parts) || parts.some((part) => typeof part !== 'string')) {
+  if (!isStringList(parts)) {
     return null;
   }
   const buffers = await Promise.all(
@@ -698,6 +707,10 @@ function keeperKitMap(map: MeshPhysicalMaterial['map']): CanvasTexture | null {
   texture.wrapT = map.wrapT;
   texture.anisotropy = map.anisotropy;
   return texture;
+}
+
+function isStringList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
 function isPaintable(
@@ -1372,14 +1385,21 @@ function clampSwing(bone: Object3D, standing: Quaternion, maxSwing: number): voi
 
 interface DirtyBinding {
   valueSize: number;
+  cumulativeWeight: number;
   buffer: { [index: number]: number };
 }
 
 function markMixerDirty(mixer: AnimationMixer): void {
-  const internals = mixer as unknown as { _bindings: readonly DirtyBinding[] };
+  const internals = mixer as unknown as {
+    _bindings: readonly DirtyBinding[];
+    _accuIndex: number;
+  };
+  const inactive = 1 - internals._accuIndex;
   for (const binding of internals._bindings) {
+    binding.cumulativeWeight = 0;
     const stride = binding.valueSize;
-    for (let index = stride; index < stride * 3; index += 1) {
+    const offset = inactive * stride + stride;
+    for (let index = offset; index < offset + stride; index += 1) {
       binding.buffer[index] = Number.NaN;
     }
   }

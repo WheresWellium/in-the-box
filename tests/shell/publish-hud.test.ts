@@ -9,6 +9,8 @@ import {
   divePadRows,
   diveRowCaption,
   dotRoles,
+  keybindRows,
+  keybindTitle,
 } from '@/shell';
 
 describe('shootout board', () => {
@@ -68,5 +70,17 @@ describe('shootout board', () => {
       'pending',
       'pending',
     ]);
+  });
+
+  it('lists web keybinds for both shooting and keeping', () => {
+    expect(keybindTitle('shoot')).toBe('Kick Controls');
+    expect(keybindTitle('keep')).toBe('Keeper Controls');
+    const shootKeys = keybindRows('shoot').map((row) => row.keys);
+    expect(shootKeys).toContain('Mouse / WASD / Arrows');
+    expect(shootKeys).toContain('Hold Space / Click');
+    expect(shootKeys).toContain('Q');
+    const keepKeys = keybindRows('keep').map((row) => row.keys);
+    expect(keepKeys).toContain('WASD / Arrows');
+    expect(keepKeys).toContain('Click a goal square');
   });
 });

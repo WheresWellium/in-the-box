@@ -95,6 +95,43 @@ describe('arcade rig', () => {
     hips.y = 1;
     expect(foot.z).toBeLessThan(hips.z);
   });
+
+  it('keeps the rig bounded across repeated dives, goals, and turn resets', () => {
+    const shooter = figure('goal');
+    const keeper = figure('field');
+    const spot = new Vector3();
+    for (let turn = 0; turn < 10; turn += 1) {
+      shooter.stride(0.5);
+      shooter.update(1 / 60);
+      shooter.stride(1);
+      shooter.update(1 / 60);
+      shooter.followThrough();
+      keeper.dive(turn % 2 === 0 ? 'high-left' : 'low-right', 1, false);
+      keeper.update(1 / 60);
+      shooter.react(turn % 2 === 0 ? 'goal' : 'miss');
+      keeper.react(turn % 2 === 0 ? 'miss' : 'goal');
+      for (let tick = 0; tick < 45; tick += 1) {
+        shooter.update(1 / 60);
+        keeper.update(1 / 60);
+      }
+      shooter.stride(0);
+      keeper.dive(null, 0, false);
+      for (let tick = 0; tick < 30; tick += 1) {
+        shooter.update(1 / 60);
+        keeper.update(1 / 60);
+      }
+      shooter.group.updateMatrixWorld(true);
+      keeper.group.updateMatrixWorld(true);
+      shooter.handWorld('L', spot);
+      expect(Number.isFinite(spot.x)).toBe(true);
+      expect(Math.hypot(spot.x, spot.y, spot.z)).toBeLessThan(4);
+      keeper.handWorld('L', spot);
+      expect(Number.isFinite(spot.x)).toBe(true);
+      expect(Math.hypot(spot.x, spot.y, spot.z)).toBeLessThan(4);
+      keeper.footWorld(spot);
+      expect(Math.hypot(spot.x, spot.y, spot.z)).toBeLessThan(4);
+    }
+  });
 });
 
 function figure(facing: 'goal' | 'field') {

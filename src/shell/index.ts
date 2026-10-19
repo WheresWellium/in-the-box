@@ -7,6 +7,14 @@ export {
   DIVE_PAD,
   type DivePad,
 } from './dive-pad';
+export {
+  bindKeybinds,
+  keybindRows,
+  keybindTitle,
+  type KeybindMode,
+  type KeybindRow,
+  type KeybindsHud,
+} from './keybinds';
 export { hideGate, showGate } from './gate';
 export { bindShotControls, type AimAt, type PointerAim } from './shot-controls';
 export {

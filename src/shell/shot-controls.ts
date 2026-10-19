@@ -53,6 +53,9 @@ export function bindShotControls(
 
   const syncHold = (): void => {
     if (!enabled()) {
+      keyHold = false;
+      pointerHold = false;
+      keys.clear();
       return;
     }
     const held = keyHold || pointerHold;

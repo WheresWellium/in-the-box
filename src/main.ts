@@ -35,6 +35,7 @@ import {
 import {
   bannerCopy,
   bindDivePad,
+  bindKeybinds,
   bindMatchInput,
   bindScoreboard,
   bindShotControls,
@@ -156,6 +157,9 @@ async function boot(): Promise<void> {
   const flashEl = document.querySelector('#flash');
   const pauseEl = document.querySelector('#pause');
   const scoreHost = document.querySelector('#scoreboard');
+  const keybindsHost = document.querySelector('#keybinds');
+  const keybinds =
+    !watching && keybindsHost instanceof HTMLElement ? bindKeybinds(keybindsHost) : null;
   const scoreboard =
     !watching && scoreHost instanceof HTMLElement
       ? bindScoreboard(scoreHost, () => {
@@ -329,6 +333,7 @@ async function boot(): Promise<void> {
       inputGate.live = !watching && board.live;
       inputGate.replaying = replay.playing();
       scoreboard?.render(board);
+      keybinds?.render(board.next === 'B' ? 'keep' : 'shoot', !watching && board.winner === null);
       const placed = board.live && aim.phase === 'aiming';
       if (placed) {
         if (!whistled) {

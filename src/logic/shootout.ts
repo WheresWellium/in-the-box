@@ -167,6 +167,7 @@ export function createShootout(
         context.events.publish({ type: 'PressureChanged', level: line.pressure });
       }
       if (line.winner) {
+        reset.prepare('idle', line.pressure);
         context.events.publish({
           type: 'ShootoutDecided',
           winner: line.winner,
@@ -174,14 +175,6 @@ export function createShootout(
           scoreB: line.scoreB,
           suddenDeath: line.suddenDeath,
         });
-      }
-      if (before.decisive || result.spectacular || line.winner !== null) {
-        reset.prepare('idle', line.pressure);
-        context.events.publish({
-          type: 'ReplayRequested',
-          decisive: before.decisive || line.winner !== null,
-        });
-        replayHold = true;
         return;
       }
       beat = 1;
