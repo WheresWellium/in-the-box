@@ -495,6 +495,61 @@ export function createMatchPlayer(options: {
   }
 }
 
+/**
+ * A hosted build can ship the fox in pieces. The dev server falls through to
+ * the bundled file when that manifest is absent.
+ */
+async function loadFoxDocument(loader: GLTFLoader) {
+  const packed = await packedFoxBytes();
+  if (packed) {
+    return loader.parseAsync(packed, '');
+  }
+  return loader.loadAsync(foxCaptainUrl);
+}
+
+async function packedFoxBytes(): Promise<ArrayBuffer | null> {
+  let listed: Response;
+  try {
+    listed = await fetch('/fox/manifest.json');
+  } catch {
+    return null;
+  }
+  if (!listed.ok) {
+    return null;
+  }
+  const text = await listed.text();
+  if (!text.startsWith('{')) {
+    return null;
+  }
+  let manifest: { parts?: unknown };
+  try {
+    manifest = JSON.parse(text) as { parts?: unknown };
+  } catch {
+    return null;
+  }
+  const parts = manifest.parts;
+  if (!Array.isArray(parts) || parts.some((part) => typeof part !== 'string')) {
+    return null;
+  }
+  const buffers = await Promise.all(
+    parts.map(async (part) => {
+      const response = await fetch(part);
+      if (!response.ok) {
+        throw new Error('The fox model failed to load');
+      }
+      return response.arrayBuffer();
+    }),
+  );
+  const total = buffers.reduce((sum, buffer) => sum + buffer.byteLength, 0);
+  const packed = new Uint8Array(total);
+  let offset = 0;
+  for (const buffer of buffers) {
+    packed.set(new Uint8Array(buffer), offset);
+    offset += buffer.byteLength;
+  }
+  return packed.buffer;
+}
+
 async function readFox(bytes: ArrayBuffer | undefined): Promise<FoxTemplate> {
   const loader = new GLTFLoader();
   if (typeof document === 'undefined') {
@@ -508,7 +563,7 @@ async function readFox(bytes: ArrayBuffer | undefined): Promise<FoxTemplate> {
       },
     }));
   }
-  const gltf = bytes ? await loader.parseAsync(bytes, '') : await loader.loadAsync(foxCaptainUrl);
+  const gltf = bytes ? await loader.parseAsync(bytes, '') : await loadFoxDocument(loader);
   const model = gltf.scene.getObjectByName('target_character');
   const kick = gltf.animations.find((clip) => clip.name === 'Kick_a_Soccer_Ball');
   const wave = gltf.animations.find((clip) => clip.name === 'Big_Wave_Hello');
