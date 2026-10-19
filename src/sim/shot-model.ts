@@ -53,6 +53,7 @@ export interface ShotClock {
 
 export interface ShotModel extends System, ShotClock {
   readonly actions: ShotActions;
+  setActive(active: boolean): void;
   view(): ShotView;
 }
 
@@ -65,6 +66,7 @@ export function createShotModel(
   tuning: TuningConfig,
   actions: ShotActions = createShotActions(),
 ): ShotModel {
+  let active = true;
   let phase: ShotPhase = 'aiming';
   let aimX = 0;
   let aimY = quantizeMetres(tuning.pitch.goalHeightM / 2);
@@ -86,11 +88,20 @@ export function createShotModel(
     name: 'shot-model',
     order: 2,
     actions,
+    setActive(value: boolean): void {
+      active = value;
+      if (value && phase !== 'aiming') {
+        openAim();
+      }
+    },
     update(context): void {
       const release = actions.release;
       actions.release = false;
       switch (phase) {
         case 'aiming':
+          if (!active) {
+            return;
+          }
           aim(context, release);
           return;
         case 'run-up':

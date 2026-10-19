@@ -51,6 +51,8 @@ export function assembleSlice(
       },
       prepare(role, pressure): void {
         cpu.prepare(role, pressure);
+        keeper.standDown();
+        shot.setActive(role !== 'idle');
         shot.actions.aimX = null;
         shot.actions.aimY = null;
         shot.actions.nudgeX = 0;

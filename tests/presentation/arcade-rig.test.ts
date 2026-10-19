@@ -96,7 +96,7 @@ describe('arcade rig', () => {
     expect(foot.z).toBeLessThan(hips.z);
   });
 
-  it('keeps the rig bounded across repeated dives, goals, and turn resets', () => {
+  it('keeps the rig upright and bounded across repeated dives, goals, and turn resets', () => {
     const shooter = figure('goal');
     const keeper = figure('field');
     const spot = new Vector3();
@@ -130,6 +130,14 @@ describe('arcade rig', () => {
       expect(Math.hypot(spot.x, spot.y, spot.z)).toBeLessThan(4);
       keeper.footWorld(spot);
       expect(Math.hypot(spot.x, spot.y, spot.z)).toBeLessThan(4);
+      const shooterHead = shooter.group.getObjectByName('mixamorigHead');
+      const keeperHead = keeper.group.getObjectByName('mixamorigHead');
+      expect(shooterHead).toBeDefined();
+      expect(keeperHead).toBeDefined();
+      shooterHead?.getWorldPosition(spot);
+      expect(spot.y).toBeGreaterThan(1.3);
+      keeperHead?.getWorldPosition(spot);
+      expect(spot.y).toBeGreaterThan(1.3);
     }
   });
 });

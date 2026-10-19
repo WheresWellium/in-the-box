@@ -126,4 +126,38 @@ describe('shootout match', () => {
     expect(shootout.view().marksA.length).toBeGreaterThanOrEqual(3);
     expect(shootout.view().scoreA + shootout.view().scoreB).toBeGreaterThan(0);
   });
+
+  it('stops the shot clock and parks both actors once a winner is decided', () => {
+    const simulation = new Simulation(4);
+    simulation.stage(tuning);
+    const { shot, keeper, shootout, cpu } = assembleSlice(simulation, tuning);
+    simulation.sealMatch();
+    cpu.assign({ role: 'keep', personality: 'rookie', difficulty: 'normal' });
+    const miss: ShotResult = { ...goal, outcome: 'miss' };
+    for (let turn = 0; turn < 6; turn += 1) {
+      const human = turn % 2 === 0;
+      simulation.events.publish({ type: 'KickResolved', result: human ? miss : goal });
+      simulation.step();
+      simulation.step();
+      if (shootout.view().winner !== null) {
+        break;
+      }
+      while (shootout.view().settling) {
+        simulation.step();
+      }
+    }
+    expect(shootout.view().winner).toBe('B');
+    for (let tick = 0; tick < 500; tick += 1) {
+      simulation.step();
+    }
+    expect(shot.view().phase).toBe('aiming');
+    expect(shot.view().autoShot).toBe(false);
+    expect(simulation.ballView().state).toBe('idle');
+    expect(keeper.view().zone).toBeNull();
+    shootout.rematch();
+    simulation.step();
+    expect(shootout.view().winner).toBeNull();
+    expect(shootout.view().live).toBe(true);
+    expect(shot.view().phase).toBe('aiming');
+  });
 });

@@ -1399,13 +1399,17 @@ function markMixerDirty(mixer: AnimationMixer): void {
     _bindings: readonly DirtyBinding[];
     _accuIndex: number;
   };
-  const inactive = 1 - internals._accuIndex;
+  const previous = internals._accuIndex;
+  const incoming = 1 - previous;
   for (const binding of internals._bindings) {
     binding.cumulativeWeight = 0;
     const stride = binding.valueSize;
-    const offset = inactive * stride + stride;
-    for (let index = offset; index < offset + stride; index += 1) {
-      binding.buffer[index] = Number.NaN;
+    const previousOffset = previous * stride + stride;
+    const incomingOffset = incoming * stride + stride;
+    const origOffset = stride * 3;
+    for (let index = 0; index < stride; index += 1) {
+      binding.buffer[previousOffset + index] = Number.NaN;
+      binding.buffer[incomingOffset + index] = binding.buffer[origOffset + index] ?? 0;
     }
   }
 }

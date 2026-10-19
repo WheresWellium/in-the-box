@@ -35,6 +35,8 @@ export interface KeeperController extends System {
    * `reactionS` waits after contact on a reactive dive. A human passes 0.
    */
   commit(zone: DiveZone, reactionS?: number): void;
+  /** Clear any committed dive and return to the centre ready stance. */
+  standDown(): void;
   view(): KeeperView;
 }
 
@@ -64,6 +66,7 @@ export function createKeeperController(
   let diveStart: number | null = null;
   let reactionS = 0;
   let sawShot = false;
+  let lastStore: Parameters<System['update']>[0]['store'] | null = null;
   let hands: { left: Hand; right: Hand } = homeHands(tuning);
   parkBody(record, tuning, hands);
 
@@ -76,7 +79,22 @@ export function createKeeperController(
       }
       pending = { zone, reactionS: reaction };
     },
+    standDown(): void {
+      pending = null;
+      committed = false;
+      commitTick = null;
+      diveStart = null;
+      reactionS = 0;
+      sawShot = false;
+      record.clearDive();
+      hands = homeHands(tuning);
+      writeSegment(record, hands, hands);
+      if (lastStore) {
+        writeHips(lastStore.transform(lastStore.idOf('keeper')), tuning, null, 0);
+      }
+    },
     update(context): void {
+      lastStore = context.store;
       const contact = clock.contactTick();
       if (contact !== null) {
         sawShot = true;

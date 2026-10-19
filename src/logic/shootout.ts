@@ -167,7 +167,6 @@ export function createShootout(
         context.events.publish({ type: 'PressureChanged', level: line.pressure });
       }
       if (line.winner) {
-        reset.prepare('idle', line.pressure);
         context.events.publish({
           type: 'ShootoutDecided',
           winner: line.winner,
@@ -175,7 +174,6 @@ export function createShootout(
           scoreB: line.scoreB,
           suddenDeath: line.suddenDeath,
         });
-        return;
       }
       beat = 1;
       settling = true;

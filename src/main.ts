@@ -353,6 +353,7 @@ async function boot(): Promise<void> {
       stingers.bed(board.pressure, crowdMoment(roaring, aim.phase, simulation.ballView().state));
       stingers.heartbeat(board.pressure >= 2 && board.live && !replay.playing());
       const keeping = !watching && board.live && !board.humanShoots && !replay.playing();
+      const matchOver = !watching && board.winner !== null;
       if (keeperCard instanceof HTMLElement) {
         keeperCard.hidden = !keeping;
       }
@@ -385,7 +386,7 @@ async function boot(): Promise<void> {
         grade: aim.timingGrade,
         timerRemainingS: aim.timerRemainingS,
         stutter: aim.stutter,
-        keeper: keeping,
+        keeper: keeping || matchOver,
       });
       const ball = findBall(interpolated);
       if (ball) {
