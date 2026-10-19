@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { bannerCopy, dotRoles } from '@/shell';
+import { DIVE_ZONES } from '@/core';
+import {
+  bannerCopy,
+  DIVE_PAD,
+  diveCellCopy,
+  divePadLabel,
+  divePadRows,
+  diveRowCaption,
+  dotRoles,
+} from '@/shell';
 
 describe('shootout board', () => {
   it('names a deciding kick and leaves an ordinary one quiet', () => {
@@ -31,6 +40,23 @@ describe('shootout board', () => {
         humanShoots: true,
       }),
     ).toBe('');
+  });
+
+  it('lays the six dive zones out as the goal on screen', () => {
+    const [high, low] = divePadRows();
+    expect(high).toEqual(['high-left', 'high-centre', 'high-right']);
+    expect(low).toEqual(['low-left', 'low-centre', 'low-right']);
+    expect(DIVE_PAD).toEqual([...high, ...low]);
+    expect([...DIVE_PAD].sort()).toEqual([...DIVE_ZONES].sort());
+    for (const zone of DIVE_ZONES) {
+      expect(DIVE_PAD.filter((item) => item === zone)).toHaveLength(1);
+      expect(divePadLabel(zone).length).toBeGreaterThan(0);
+      expect(diveCellCopy(zone).length).toBeGreaterThan(0);
+    }
+    expect(new Set(DIVE_ZONES.map((zone) => divePadLabel(zone))).size).toBe(DIVE_ZONES.length);
+    expect(diveRowCaption('high-right')).toBe('High');
+    expect(diveRowCaption('low-left')).toBe('Low');
+    expect(divePadLabel('low-centre')).toBe('Low centre');
   });
 
   it('pulses only the kick about to be taken', () => {

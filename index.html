@@ -2,7 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0e1a2b" />
     <meta name="description" content="Striker Rush, an arcade penalty shootout in the browser." />
     <title>Striker Rush</title>
   </head>
@@ -16,11 +17,13 @@
       <div id="scoreboard">
         <p id="turn">Your kick</p>
         <div class="score-row">
-          <span>You</span>
+          <span class="side-name">You</span>
+          <span id="score-a" class="side-score">0</span>
           <div id="dots-a"></div>
         </div>
         <div class="score-row">
-          <span>CPU</span>
+          <span class="side-name">CPU</span>
+          <span id="score-b" class="side-score">0</span>
           <div id="dots-b"></div>
         </div>
         <p id="call" hidden></p>
@@ -31,7 +34,8 @@
       <p id="banner" hidden></p>
       <div id="keeper-card" hidden>
         <p class="keeper-title">In goal</p>
-        <p class="keeper-hint">Watch the run-up. Arrows dive. Up is a high dive.</p>
+        <p class="keeper-hint">Watch the run-up. Tap a square, or arrows. Up is high.</p>
+        <div id="dive-pad"></div>
       </div>
       <div id="meters"></div>
       <div id="pause" hidden>

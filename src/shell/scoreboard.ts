@@ -1,4 +1,6 @@
 export interface ScoreMark {
+  scoreA: number;
+  scoreB: number;
   marksA: readonly ('goal' | 'miss')[];
   marksB: readonly ('goal' | 'miss')[];
   suddenDeath: boolean;
@@ -64,12 +66,16 @@ export function bindScoreboard(
 ): { render(view: ScoreMark): void } {
   const turn = host.querySelector('#turn');
   const call = host.querySelector('#call');
+  const scoreA = host.querySelector('#score-a');
+  const scoreB = host.querySelector('#score-b');
   const dotsA = host.querySelector('#dots-a');
   const dotsB = host.querySelector('#dots-b');
   const rematch = host.querySelector('#rematch');
   if (
     !(turn instanceof HTMLElement) ||
     !(call instanceof HTMLElement) ||
+    !(scoreA instanceof HTMLElement) ||
+    !(scoreB instanceof HTMLElement) ||
     !(dotsA instanceof HTMLElement) ||
     !(dotsB instanceof HTMLElement) ||
     !(rematch instanceof HTMLButtonElement)
@@ -80,6 +86,8 @@ export function bindScoreboard(
   return {
     render(view: ScoreMark): void {
       turn.textContent = turnCopy(view);
+      scoreA.textContent = String(view.scoreA);
+      scoreB.textContent = String(view.scoreB);
       paint(dotsA, dotRoles(view.marksA, view.humanShoots && view.live));
       paint(dotsB, dotRoles(view.marksB, !view.humanShoots && view.live));
       if (view.winner) {

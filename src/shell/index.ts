@@ -1,3 +1,12 @@
+export {
+  bindDivePad,
+  diveCellCopy,
+  divePadLabel,
+  divePadRows,
+  diveRowCaption,
+  DIVE_PAD,
+  type DivePad,
+} from './dive-pad';
 export { hideGate, showGate } from './gate';
 export { bindShotControls, type AimAt, type PointerAim } from './shot-controls';
 export {

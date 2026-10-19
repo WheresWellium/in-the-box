@@ -5,6 +5,7 @@ import {
   ticksForMilliseconds,
   type BallPhase,
   type BodySnapshot,
+  type DiveZone,
   type FrameAdvance,
 } from '@/core';
 import { createDefaultTuning, strings } from '@/data';
@@ -33,6 +34,7 @@ import {
 } from '@/platform';
 import {
   bannerCopy,
+  bindDivePad,
   bindMatchInput,
   bindScoreboard,
   bindShotControls,
@@ -164,19 +166,28 @@ async function boot(): Promise<void> {
   if (watching && scoreHost instanceof HTMLElement) {
     scoreHost.hidden = true;
   }
-  canvas.addEventListener('pointerdown', () => {
+  const unlockAudio = (): void => {
     stingers.unlock();
+  };
+  window.addEventListener('pointerdown', unlockAudio);
+  window.addEventListener('keydown', unlockAudio);
+  const commitDive = (zone: DiveZone): void => {
+    if (inputGate.humanShoots || !inputGate.live || inputGate.replaying) {
+      return;
+    }
+    keeper.commit(zone, 0);
+  };
+  const diveHost = document.querySelector('#dive-pad');
+  const divePad =
+    diveHost instanceof HTMLElement
+      ? bindDivePad(diveHost, (zone) => {
+          stingers.unlock();
+          commitDive(zone);
+        })
+      : null;
+  const matchInput = bindMatchInput(actions, inputGate, commitDive, () => {
+    replayLeft = 0;
   });
-  const matchInput = bindMatchInput(
-    actions,
-    inputGate,
-    (zone) => {
-      keeper.commit(zone, 0);
-    },
-    () => {
-      replayLeft = 0;
-    },
-  );
   if (!watching) {
     bindShotControls(
       canvas,
@@ -339,6 +350,7 @@ async function boot(): Promise<void> {
       if (keeperCard instanceof HTMLElement) {
         keeperCard.hidden = !keeping;
       }
+      divePad?.render(keeping ? hands.zone : null);
       if (banner instanceof HTMLElement) {
         const line = bannerCopy(board);
         banner.hidden = line.length === 0;
