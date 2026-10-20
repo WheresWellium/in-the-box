@@ -105,7 +105,7 @@ export function createFlightDressing(
         shoulderX(camera.aspect),
       );
       const dt = input.frameSeconds > 0.05 ? 0.05 : input.frameSeconds;
-      const blend = input.reducedMotion ? 1 : 1 - Math.exp(-2.2 * Math.max(dt, 0.001));
+      const blend = input.reducedMotion ? 1 : 1 - Math.exp(-4.2 * Math.max(dt, 0.001));
       position.lerp(targetPosition, blend);
       look.lerp(targetLook, blend);
       camera.position.copy(position);
@@ -157,8 +157,8 @@ export function placeCamera(
   }
   switch (beat) {
     case 'place':
-      targetPosition.set(offsetX * 0.72, restPosition.y + 1.15, restPosition.z + 3.4 - pinch);
-      targetLook.set(0, 1.35, 0.4);
+      targetPosition.set(offsetX * 0.85, restPosition.y + 0.55, restPosition.z + 2.1 - pinch);
+      targetLook.set(0, 1.22, 1.1);
       return;
     case 'charge':
       targetPosition.set(offsetX, restPosition.y, restPosition.z - pinch);
@@ -167,26 +167,30 @@ export function placeCamera(
     case 'approach': {
       const along = clamp01(input.runUp);
       targetPosition.set(
-        offsetX * (1 - along * 0.35),
-        restPosition.y - along * 0.35,
-        restPosition.z - along * 2.4,
+        offsetX * (1 - along * 0.18),
+        restPosition.y - along * 0.12,
+        restPosition.z - along * 1.35,
       );
-      targetLook.set(restLook.x * (1 - along), 0.85, 0.4);
+      targetLook.set(restLook.x, restLook.y, restLook.z - along * 0.15);
       return;
     }
     case 'flight': {
       const progress = spotDistance <= 0 ? 1 : clamp01((spotDistance - input.ballZ) / spotDistance);
       targetPosition.set(
-        offsetX * 0.55 + input.ballX * 0.15,
-        restPosition.y + progress * 0.85,
-        restPosition.z - progress * 1.1,
+        offsetX * (1 - progress * 0.22) + input.ballX * 0.06,
+        restPosition.y + progress * 0.28,
+        restPosition.z - progress * 0.7,
       );
-      targetLook.set(input.ballX, Math.max(0.4, input.ballY), input.ballZ);
+      targetLook.set(
+        input.ballX * 0.55,
+        Math.max(0.9, Math.min(input.ballY, 1.85)),
+        Math.min(Math.max(input.ballZ * 0.45, 0.4), 2.4),
+      );
       return;
     }
     case 'result':
-      targetPosition.set(offsetX * 0.35, 1.85, spotDistance * 0.42);
-      targetLook.set(input.ballX * 0.25, Math.max(0.9, Math.min(input.ballY, 1.7)), 0.2);
+      targetPosition.set(offsetX * 0.62, 1.78, spotDistance * 0.58);
+      targetLook.set(input.ballX * 0.3, 1.12, 0.9);
       return;
     default: {
       const never: never = beat;

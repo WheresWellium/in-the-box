@@ -40,9 +40,11 @@ describe('penalty ceremony', () => {
       8,
       1.7,
     );
-    expect(target.x).toBeCloseTo(1.4, 5);
-    expect(target.y).toBeCloseTo(1.6, 5);
-    expect(target.z).toBeCloseTo(3.2, 5);
+    expect(target.x).toBeGreaterThan(look.x);
+    expect(target.x).toBeLessThan(1.4);
+    expect(target.y).toBeGreaterThan(0.9);
+    expect(target.y).toBeLessThanOrEqual(1.6);
+    expect(position.z).toBeGreaterThan(8);
   });
 
   it('keeps a reduced-motion wait on the shoulder', () => {

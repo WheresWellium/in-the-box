@@ -139,6 +139,19 @@ describe('arcade rig', () => {
       keeperHead?.getWorldPosition(spot);
       expect(spot.y).toBeGreaterThan(1.3);
     }
+    keeper.dive('low-right', 1, false);
+    keeper.update(0);
+    const hips = keeper.group.getObjectByName('mixamorigHips');
+    const head = keeper.group.getObjectByName('mixamorigHead');
+    expect(hips).toBeDefined();
+    expect(head).toBeDefined();
+    keeper.group.updateMatrixWorld(true);
+    hips?.getWorldPosition(spot);
+    expect(spot.y).toBeGreaterThan(0.45);
+    expect(spot.y).toBeLessThan(1.7);
+    head?.getWorldPosition(spot);
+    expect(spot.y).toBeGreaterThan(0.7);
+    expect(spot.y).toBeLessThan(2.3);
   });
 });
 

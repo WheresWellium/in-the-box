@@ -42,9 +42,9 @@ const KICK_FOLLOW_S = 27 / 24;
 const WAVE_START_S = 12 / 24;
 const WAVE_END_S = 43 / 24;
 const SIDESTEP = 0.7;
-const HIP_SLIDE_X = 0.88;
-const HIP_LERP_Y = 0.92;
-const HIP_LERP_Z = 0.8;
+const HIP_SLIDE_X = 0.72;
+const HIP_LERP_Y = 0.32;
+const HIP_LERP_Z = 0.16;
 
 const DIVE_ZONES: readonly DiveZone[] = [
   'low-left',
@@ -345,7 +345,9 @@ export function createMatchPlayer(options: {
       applyCheckStep(updateCheckStep(seconds));
       easePlant(seconds);
       const reaching = clip.startsWith('dive-') || clip === 'catch';
-      holdTorso(model, torsoHome, !reaching);
+      if (!reaching) {
+        holdTorso(model, torsoHome, true);
+      }
       if (clip === 'run-up' || clip === 'strike') {
         const weight =
           clip === 'run-up'
@@ -942,7 +944,7 @@ function slump(rig: ProbeRig, amount: number): void {
   if (!rest) {
     return;
   }
-  const pitch = new Quaternion().setFromAxisAngle(axisX, 0.55 * amount);
+  const pitch = new Quaternion().setFromAxisAngle(axisX, 0.28 * amount);
   rig.spine.quaternion.copy(rest).multiply(pitch);
 }
 
@@ -1004,8 +1006,8 @@ function leanSpine(rig: ProbeRig, target: Vector3, amount: number): void {
   }
   const sign = target.x === 0 ? 1 : Math.sign(target.x);
   const pitched = rest.clone();
-  pitched.multiply(new Quaternion().setFromAxisAngle(axisX, 0.22 * amount));
-  pitched.multiply(new Quaternion().setFromAxisAngle(axisZ, -sign * 0.35 * amount));
+  pitched.multiply(new Quaternion().setFromAxisAngle(axisX, 0.16 * amount));
+  pitched.multiply(new Quaternion().setFromAxisAngle(axisZ, -sign * 0.2 * amount));
   if (pitched.dot(rest) < 0) {
     pitched.set(-pitched.x, -pitched.y, -pitched.z, -pitched.w);
   }
