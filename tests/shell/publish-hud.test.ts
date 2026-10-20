@@ -6,6 +6,7 @@ import {
   coachCopy,
   modeLabel,
   parseMode,
+  resultCopy,
   DIVE_PAD,
   diveCellCopy,
   divePadLabel,
@@ -112,5 +113,8 @@ describe('shootout board', () => {
     expect(modeLabel('daily')).toBe('Daily penalty');
     expect(parseMode('hot-seat')).toBe('hot-seat');
     expect(parseMode('nope')).toBe('quick-cpu');
+    expect(resultCopy('A').title).toBe('You win');
+    expect(resultCopy('B').show).toBe(true);
+    expect(resultCopy(null).show).toBe(false);
   });
 });

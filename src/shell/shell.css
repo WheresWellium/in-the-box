@@ -365,7 +365,8 @@ body {
 #rematch[hidden],
 #scoreboard[hidden],
 #coach[hidden],
-#help[hidden] {
+#help[hidden],
+#result[hidden] {
   display: none;
 }
 
@@ -476,9 +477,9 @@ body {
 
 #modes {
   pointer-events: auto;
-  width: min(440px, calc(100vw - 32px));
+  width: min(640px, calc(100vw - 28px));
   margin: auto;
-  padding: 22px 22px 18px;
+  padding: 40px 32px 28px;
   border: 0;
   background: #101c2e;
   color: #f4efe4;
@@ -486,14 +487,14 @@ body {
 }
 
 #modes::backdrop {
-  background: rgb(8 16 28 / 78%);
+  background: #0e1a2b;
 }
 
 #modes h2 {
   margin: 0 0 8px;
-  font-size: 40px;
-  line-height: 0.92;
-  letter-spacing: -0.03em;
+  font-size: clamp(52px, 8vw, 84px);
+  line-height: 0.9;
+  letter-spacing: -0.04em;
 }
 
 #modes p {
@@ -571,27 +572,82 @@ body {
 
 #rematch {
   pointer-events: auto;
-  justify-self: start;
-  margin-top: 4px;
-  padding: 8px 14px;
+  margin-top: 22px;
+  padding: 12px 28px;
   border: 0;
   background: #f2c14e;
   color: #1b2430;
   font: inherit;
-  font-size: 16px;
+  font-size: 20px;
   font-weight: 600;
   letter-spacing: 0.04em;
   cursor: pointer;
 }
 
-#rematch:not([hidden]) {
+#rematch:focus-visible {
+  outline: 2px solid #f4efe4;
+  outline-offset: 3px;
+}
+
+#result {
+  pointer-events: auto;
   position: fixed;
-  left: 50%;
-  bottom: max(28px, env(safe-area-inset-bottom));
-  z-index: 3;
-  transform: translateX(-50%);
-  padding: 12px 28px;
-  font-size: 22px;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: #0e1a2b;
+}
+
+.result-card {
+  width: min(520px, 100%);
+  padding: 36px 32px 28px;
+  background: #101c2e;
+  border-top: 4px solid #f2c14e;
+}
+
+.result-kicker {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #f2c14e;
+}
+
+#result-title {
+  margin: 0;
+  font-size: clamp(56px, 9vw, 88px);
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+}
+
+#result-note {
+  max-width: 36ch;
+  margin: 14px 0 0;
+  font-size: 18px;
+  line-height: 1.35;
+  color: rgb(244 239 228 / 82%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #result,
+  #modes,
+  #lesson {
+    animation: screen-in 180ms ease;
+  }
+}
+
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 #banner {

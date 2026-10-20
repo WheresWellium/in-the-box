@@ -40,6 +40,7 @@ import {
   bindDivePad,
   bindLesson,
   bindMatchInput,
+  bindResult,
   bindScoreboard,
   bindShotControls,
   bindShotMeter,
@@ -203,13 +204,14 @@ async function boot(): Promise<void> {
   let holdForLesson = (hold: boolean): void => {
     lessonHold = hold;
   };
+  const resultHost = document.querySelector('#result');
+  const again = (): void => {
+    shootout.rematch();
+    stingers.whistle();
+  };
   const scoreboard =
-    !watching && scoreHost instanceof HTMLElement
-      ? bindScoreboard(scoreHost, () => {
-          shootout.rematch();
-          stingers.whistle();
-        })
-      : null;
+    !watching && scoreHost instanceof HTMLElement ? bindScoreboard(scoreHost) : null;
+  const result = !watching && resultHost instanceof HTMLElement ? bindResult(resultHost, again) : null;
   if (hotSeat && scoreHost instanceof HTMLElement) {
     const names = scoreHost.querySelectorAll('.side-name');
     names.item(0).textContent = 'P1';
@@ -429,6 +431,7 @@ async function boot(): Promise<void> {
         }
       }
       scoreboard?.render(prompt === undefined ? board : { ...board, prompt });
+      result?.render(board.winner);
       coach?.render(
         coachCopy({
           placing: aim.placing,

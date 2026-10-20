@@ -61,30 +61,24 @@ export function bannerCopy(view: {
   return '';
 }
 
-/** Kick dots, the call, and rematch. The shell does not touch the simulation. */
-export function bindScoreboard(
-  host: HTMLElement,
-  onRematch: () => void,
-): { render(view: ScoreMark): void } {
+/** Kick dots and the in-play call. The result screen owns rematch. */
+export function bindScoreboard(host: HTMLElement): { render(view: ScoreMark): void } {
   const turn = host.querySelector('#turn');
   const call = host.querySelector('#call');
   const scoreA = host.querySelector('#score-a');
   const scoreB = host.querySelector('#score-b');
   const dotsA = host.querySelector('#dots-a');
   const dotsB = host.querySelector('#dots-b');
-  const rematch = host.querySelector('#rematch');
   if (
     !(turn instanceof HTMLElement) ||
     !(call instanceof HTMLElement) ||
     !(scoreA instanceof HTMLElement) ||
     !(scoreB instanceof HTMLElement) ||
     !(dotsA instanceof HTMLElement) ||
-    !(dotsB instanceof HTMLElement) ||
-    !(rematch instanceof HTMLButtonElement)
+    !(dotsB instanceof HTMLElement)
   ) {
     throw new Error('The scoreboard markup is missing');
   }
-  rematch.addEventListener('click', onRematch);
   return {
     render(view: ScoreMark): void {
       turn.textContent = turnCopy(view);
@@ -93,9 +87,8 @@ export function bindScoreboard(
       paint(dotsA, dotRoles(view.marksA, view.humanShoots && view.live));
       paint(dotsB, dotRoles(view.marksB, !view.humanShoots && view.live));
       if (view.winner) {
-        call.hidden = false;
-        call.dataset['call'] = 'winner';
-        call.textContent = winnerCopy(view.winner);
+        call.hidden = true;
+        delete call.dataset['call'];
       } else if (view.call && !view.live) {
         call.hidden = false;
         call.dataset['call'] = view.call;
@@ -104,7 +97,6 @@ export function bindScoreboard(
         call.hidden = true;
         delete call.dataset['call'];
       }
-      rematch.hidden = view.winner === null;
     },
   };
 }
@@ -129,16 +121,6 @@ function turnCopy(view: ScoreMark): string {
     return view.humanShoots ? 'Sudden death · your kick' : 'Sudden death · keep';
   }
   return view.humanShoots ? 'Your kick' : 'Keep';
-}
-
-function winnerCopy(winner: 'A' | 'B' | 'draw'): string {
-  if (winner === 'A') {
-    return 'YOU WIN';
-  }
-  if (winner === 'B') {
-    return 'THEY WIN';
-  }
-  return 'DRAW';
 }
 
 function callCopy(call: 'goal' | 'save' | 'post' | 'miss'): string {

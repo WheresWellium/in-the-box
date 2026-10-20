@@ -1,21 +1,15 @@
 import type { ActorLabel, BodySnapshot, DiveZone, KickOutcome } from '@/core';
 import type { TuningConfig } from '@/data';
 import {
-  AmbientLight,
   BoxGeometry,
-  Color,
   CylinderGeometry,
-  DirectionalLight,
   Fog,
   Group,
-  HemisphereLight,
-  InstancedMesh,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   Object3D,
   PerspectiveCamera,
-  PlaneGeometry,
   Quaternion,
   RingGeometry,
   Scene,
@@ -27,6 +21,7 @@ import { layoutGoal } from './goal-layout';
 import { buildGoalNet } from './goal-net';
 import { buildPitch } from './pitch';
 import { createMatchPlayer } from './players';
+import { buildStadium } from './stadium';
 
 export interface ShotPicture {
   aimX: number;
@@ -74,23 +69,13 @@ export interface MatchScene {
 
 export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchScene {
   const scene = new Scene();
-  scene.fog = new Fog(0x0e1a2b, 24, 62);
-  scene.add(new HemisphereLight(0xb7c6d6, 0x1a4030, 0.62));
-  scene.add(new AmbientLight(0xfff4e5, 0.22));
-  const sun = keyLight(shadows);
-  scene.add(sun);
+  scene.fog = new Fog(0x0e1a2b, 28, 70);
+  const stadium = buildStadium(shadows);
+  scene.add(stadium.group);
+  const sun = stadium.sun;
   let suddenDeath = false;
 
-  const ground = new Mesh(
-    new PlaneGeometry(80, 80),
-    new MeshStandardMaterial({ color: '#0c2416', roughness: 1 }),
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.receiveShadow = shadows;
-  scene.add(ground);
   scene.add(buildPitch(tuning.shot.spotDistanceM));
-  scene.add(stands());
-  scene.add(crowd());
 
   const actors = new Map<ActorLabel, Object3D>();
   const goal = buildGoal(tuning, shadows);
@@ -285,63 +270,6 @@ export function keeperHop(time: number, diving: boolean, reducedMotion: boolean)
     return 0;
   }
   return Math.abs(Math.sin(time * 2.4)) * 0.035;
-}
-
-function keyLight(shadows: boolean): DirectionalLight {
-  const light = new DirectionalLight(0xfff1d6, 2.5);
-  light.position.set(7, 16, 12);
-  light.castShadow = shadows;
-  if (shadows) {
-    light.shadow.mapSize.set(1024, 1024);
-    light.shadow.camera.near = 2;
-    light.shadow.camera.far = 40;
-    light.shadow.camera.left = -16;
-    light.shadow.camera.right = 16;
-    light.shadow.camera.top = 16;
-    light.shadow.camera.bottom = -16;
-  }
-  return light;
-}
-
-function stands(): Group {
-  const group = new Group();
-  const concrete = new MeshStandardMaterial({ color: '#243044', roughness: 0.92 });
-  const bowl = new Mesh(new BoxGeometry(46, 7.5, 5), concrete);
-  bowl.position.set(0, 3.2, -9);
-  const left = new Mesh(new BoxGeometry(4, 5, 28), concrete);
-  left.position.set(-16, 2.2, 6);
-  const right = new Mesh(new BoxGeometry(4, 5, 28), concrete);
-  right.position.set(16, 2.2, 6);
-  group.add(bowl, left, right);
-  return group;
-}
-
-function crowd(): InstancedMesh {
-  const mesh = new InstancedMesh(
-    new BoxGeometry(1, 1, 1),
-    new MeshStandardMaterial({ roughness: 0.8 }),
-    144,
-  );
-  const dummy = new Object3D();
-  const home = new Color('#d23a2e');
-  const away = new Color('#1d4e89');
-  let index = 0;
-  for (let row = 0; row < 8; row += 1) {
-    for (let column = 0; column < 18; column += 1) {
-      dummy.position.set(-12.2 + column * 1.44, 1.35 + row * 0.62, -6.15);
-      dummy.scale.set(0.38, 0.5, 0.32);
-      dummy.rotation.set(0, 0, 0);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(index, dummy.matrix);
-      mesh.setColorAt(index, (column + row) % 6 === 0 ? away : home);
-      index += 1;
-    }
-  }
-  mesh.instanceMatrix.needsUpdate = true;
-  if (mesh.instanceColor) {
-    mesh.instanceColor.needsUpdate = true;
-  }
-  return mesh;
 }
 
 function buildGoal(
