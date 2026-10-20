@@ -419,6 +419,7 @@ body {
   max-height: min(86vh, 720px);
   margin: auto;
   padding: 22px 22px 18px;
+  overflow: auto;
   border: 0;
   background: #101c2e;
   color: #f4efe4;
