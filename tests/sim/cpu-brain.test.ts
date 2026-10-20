@@ -137,6 +137,17 @@ describe('cpu brain', () => {
     expect(second.keeper.view().zone).toBe(keeper.view().zone);
     expect(second.keeper.view().timing).toBe(keeper.view().timing);
   });
+
+  it('stays idle when a hot-seat match asks it to take a turn', () => {
+    const simulation = new Simulation(1);
+    simulation.stage(tuning);
+    const { cpu } = assembleSlice(simulation, tuning);
+    simulation.sealMatch();
+    cpu.assign({ role: 'keep', personality: 'rookie', difficulty: 'normal' });
+    cpu.pinIdle(true);
+    cpu.prepare('shoot', 3);
+    expect(cpu.view().role).toBe('idle');
+  });
 });
 
 function sampleShots(id: PersonalityId, seed: number): Map<DiveZone, number> {

@@ -43,6 +43,8 @@ export interface Shootout extends System {
   view(): ShootoutView;
   /** Ignore kick results. The sweep viewer uses this. */
   setEngaged(engaged: boolean): void;
+  /** Endless kicks. The score does not move and the human keeps shooting. */
+  setPractice(practice: boolean): void;
   rematch(): void;
   finishReplay(): void;
 }
@@ -59,6 +61,7 @@ export function createShootout(
   const kicksPerSide = tuning.rules.kicksPerSide;
   const suddenDeathCap = tuning.rules.suddenDeathCap;
   let engaged = true;
+  let practice = false;
   let listening = false;
   let pending: ShotResult | null = null;
   let replayHold = false;
@@ -74,6 +77,9 @@ export function createShootout(
     order: 8,
     setEngaged(value: boolean): void {
       engaged = value;
+    },
+    setPractice(value: boolean): void {
+      practice = value;
     },
     rematch(): void {
       line = openingLine(kicksPerSide);
@@ -153,6 +159,11 @@ export function createShootout(
       const result = pending;
       pending = null;
       call = result.outcome;
+      if (practice) {
+        beat = 1;
+        settling = true;
+        return;
+      }
       const before = line;
       line = applyKick(line, result.outcome === 'goal', kicksPerSide, suddenDeathCap);
       context.events.publish({
@@ -182,6 +193,10 @@ export function createShootout(
 
   function beginNext(): void {
     reset.parkBall();
+    if (practice) {
+      reset.prepare('keep', 0);
+      return;
+    }
     if (line.next === 'A') {
       reset.prepare('keep', line.pressure);
       return;

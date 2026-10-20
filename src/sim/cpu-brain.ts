@@ -60,6 +60,8 @@ export interface CpuBrain extends System {
   assign(assignment: CpuAssignment): void;
   /** Next kick. Keeps the personality and the memory of earlier aims. */
   prepare(role: CpuRole, pressure: PressureLevel): void;
+  /** Hot-seat. The brain stays idle even when the shootout asks it to play. */
+  pinIdle(pinned: boolean): void;
   view(): CpuView;
 }
 
@@ -96,6 +98,7 @@ export function createCpuBrain(
   let aimAtLock = 0;
   let shotPlan: ShotPlan | null = null;
   let shotLive = false;
+  let pinnedIdle = false;
   const memory: TellSide[] = [];
 
   function driveShot(context: TickContext): void {
@@ -155,7 +158,7 @@ export function createCpuBrain(
       memory.length = 0;
     },
     prepare(nextRole, nextPressure): void {
-      role = nextRole;
+      role = pinnedIdle ? 'idle' : nextRole;
       pressure = nextPressure;
       decided = false;
       wasLocked = false;
@@ -163,6 +166,16 @@ export function createCpuBrain(
       tellNow = null;
       shotPlan = null;
       shotLive = false;
+    },
+    pinIdle(pinned: boolean): void {
+      pinnedIdle = pinned;
+      if (pinned) {
+        role = 'idle';
+        plan = null;
+        tellNow = null;
+        shotPlan = null;
+        shotLive = false;
+      }
     },
     update(context): void {
       if (role === 'shoot') {

@@ -4,6 +4,8 @@ import { DIVE_ZONES } from '@/core';
 import {
   bannerCopy,
   coachCopy,
+  modeLabel,
+  parseMode,
   DIVE_PAD,
   diveCellCopy,
   divePadLabel,
@@ -90,6 +92,9 @@ describe('shootout board', () => {
     expect(coachCopy({ ...quiet, power: 0.4 })).toBe('Release when the mark crosses the gold bar.');
     expect(coachCopy({ ...quiet, phase: 'run-up' })).toBe('Locked in. Watch the strike.');
     expect(coachCopy({ ...quiet, keeper: true })).toBe('Pick a square before he strikes.');
+    expect(coachCopy({ ...quiet, cover: true })).toBe(
+      'Look away. Commit a dive to start the strike.',
+    );
     expect(coachCopy({ ...quiet, live: false })).toBe('');
     expect(coachCopy({ ...quiet, winner: true })).toBe('');
   });
@@ -104,5 +109,8 @@ describe('shootout board', () => {
     const keepKeys = keybindRows('keep').map((row) => row.keys);
     expect(keepKeys).toContain('WASD / Arrows');
     expect(keepKeys).toContain('Click a goal square');
+    expect(modeLabel('daily')).toBe('Daily penalty');
+    expect(parseMode('hot-seat')).toBe('hot-seat');
+    expect(parseMode('nope')).toBe('quick-cpu');
   });
 });

@@ -164,4 +164,25 @@ describe('shootout match', () => {
     expect(shootout.view().live).toBe(true);
     expect(shot.view().phase).toBe('aiming');
   });
+
+  it('lets the human keep shooting in practice without moving the score', () => {
+    const simulation = new Simulation(4);
+    simulation.stage(tuning);
+    const { shootout } = assembleSlice(simulation, tuning);
+    simulation.sealMatch();
+    shootout.setPractice(true);
+    simulation.events.publish({ type: 'KickResolved', result: goal });
+    simulation.step();
+    simulation.step();
+    expect(shootout.view().scoreA).toBe(0);
+    expect(shootout.view().settling).toBe(true);
+    while (shootout.view().settling) {
+      simulation.step();
+    }
+    expect(shootout.view().scoreA).toBe(0);
+    expect(shootout.view().marksA).toEqual([]);
+    expect(shootout.view().humanShoots).toBe(true);
+    expect(shootout.view().winner).toBeNull();
+    expect(simulation.ballView().state).toBe('idle');
+  });
 });

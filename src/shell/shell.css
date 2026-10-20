@@ -474,6 +474,74 @@ body {
   outline-offset: 3px;
 }
 
+#modes {
+  pointer-events: auto;
+  width: min(440px, calc(100vw - 32px));
+  margin: auto;
+  padding: 22px 22px 18px;
+  border: 0;
+  background: #101c2e;
+  color: #f4efe4;
+  box-shadow: 0 24px 60px rgb(0 0 0 / 45%);
+}
+
+#modes::backdrop {
+  background: rgb(8 16 28 / 78%);
+}
+
+#modes h2 {
+  margin: 0 0 8px;
+  font-size: 40px;
+  line-height: 0.92;
+  letter-spacing: -0.03em;
+}
+
+#modes p {
+  margin: 0 0 14px;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  color: rgb(244 239 228 / 78%);
+}
+
+#modes button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px 14px;
+  border: 1px solid rgb(244 239 228 / 24%);
+  background: rgb(8 16 28 / 55%);
+  color: #f4efe4;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+#modes button span {
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: rgb(244 239 228 / 72%);
+}
+
+#modes button:hover,
+#modes button:focus-visible {
+  border-color: #f2c14e;
+  outline: none;
+}
+
+#modes button[value='quick-cpu'] {
+  background: #f2c14e;
+  border-color: #f2c14e;
+  color: #1b2430;
+}
+
+#modes button[value='quick-cpu'] span {
+  color: rgb(27 36 48 / 72%);
+}
+
 .keybinds-list {
   margin: 0;
   display: grid;

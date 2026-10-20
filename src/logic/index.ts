@@ -1,4 +1,5 @@
 export { classifyKick, createKickResolver } from './kick-resolver';
+export { dailyPersonality, dailySeed, nextDailyStreak } from './daily-seed';
 export {
   createShootout,
   RESULT_BEAT_TICKS,

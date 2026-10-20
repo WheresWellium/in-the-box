@@ -9,6 +9,8 @@ export interface ScoreMark {
   humanShoots: boolean;
   live: boolean;
   settling: boolean;
+  /** Replaces the turn line while a mode is speaking. */
+  prompt?: string;
 }
 
 const REGULATION = 5;
@@ -119,6 +121,9 @@ function turnCopy(view: ScoreMark): string {
   }
   if (view.settling) {
     return '';
+  }
+  if (view.prompt) {
+    return view.prompt;
   }
   if (view.suddenDeath) {
     return view.humanShoots ? 'Sudden death · your kick' : 'Sudden death · keep';

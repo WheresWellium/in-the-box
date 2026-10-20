@@ -5,12 +5,17 @@ export interface CoachFrame {
   keeper: boolean;
   live: boolean;
   winner: boolean;
+  /** Hot-seat. The aim is hidden until the other player commits a dive. */
+  cover?: boolean;
 }
 
 /** One sentence for the moment. The big call owns the result. */
 export function coachCopy(frame: CoachFrame): string {
   if (frame.winner || !frame.live) {
     return '';
+  }
+  if (frame.cover) {
+    return 'Look away. Commit a dive to start the strike.';
   }
   if (frame.placing) {
     return frame.keeper
