@@ -36,7 +36,13 @@ export {
   ticksForSeconds,
   wobbleOffset,
 } from './shot-grade';
-export { createShotModel, type ShotModel, type ShotPhase, type ShotView } from './shot-model';
+export {
+  createShotModel,
+  PLACE_BEAT_TICKS,
+  type ShotModel,
+  type ShotPhase,
+  type ShotView,
+} from './shot-model';
 export { RESULT_BEAT_TICKS, SKIP_BEAT_TICKS } from '@/logic';
 export { STUTTER_DELAY_S, stutterHoldTime, stutterProgress } from './strike-styles';
 export { Simulation } from './simulation';

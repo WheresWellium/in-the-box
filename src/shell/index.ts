@@ -15,7 +15,9 @@ export {
   type KeybindRow,
   type KeybindsHud,
 } from './keybinds';
+export { bindCoach, coachCopy, type CoachFrame, type CoachHud } from './coach';
 export { hideGate, showGate } from './gate';
+export { bindLesson, type LessonDialog } from './lesson';
 export { bindShotControls, type AimAt, type PointerAim } from './shot-controls';
 export {
   bindShotMeter,

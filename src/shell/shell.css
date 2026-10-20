@@ -364,30 +364,113 @@ body {
 #call[hidden],
 #rematch[hidden],
 #scoreboard[hidden],
-#keybinds[hidden] {
+#coach[hidden],
+#help[hidden] {
   display: none;
 }
 
-#keybinds {
+#help {
+  pointer-events: auto;
   position: absolute;
-  top: 184px;
-  left: max(16px, env(safe-area-inset-left));
-  display: grid;
-  gap: 6px;
-  min-width: 248px;
-  max-width: min(300px, calc(100vw - 32px));
-  padding: 10px 12px;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  padding: 8px 14px;
+  border: 1px solid rgb(242 193 78 / 70%);
   background: rgb(8 16 28 / 72%);
-  border-left: 2px solid rgb(242 193 78 / 65%);
+  color: #f2c14e;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
 }
 
-.keybinds-title {
+#help:focus-visible {
+  outline: 2px solid #f2c14e;
+  outline-offset: 3px;
+}
+
+#coach {
+  position: absolute;
+  left: 50%;
+  bottom: 128px;
+  z-index: 2;
   margin: 0;
-  font-size: 13px;
+  width: min(520px, calc(100% - 28px));
+  transform: translateX(-50%);
+  font-size: clamp(18px, 2.4vw, 26px);
   font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  text-align: center;
+  color: #f4efe4;
+  text-shadow: 0 2px 0 rgb(8 16 28 / 70%);
+}
+
+#shell:has(#keeper-card:not([hidden])) #coach {
+  bottom: auto;
+  top: max(96px, 16vh);
+}
+
+#lesson {
+  pointer-events: auto;
+  width: min(440px, calc(100vw - 32px));
+  max-height: min(86vh, 720px);
+  margin: auto;
+  padding: 22px 22px 18px;
+  border: 0;
+  background: #101c2e;
+  color: #f4efe4;
+  box-shadow: 0 24px 60px rgb(0 0 0 / 45%);
+}
+
+#lesson::backdrop {
+  background: rgb(8 16 28 / 72%);
+}
+
+#lesson h2 {
+  margin: 0 0 12px;
+  font-size: 32px;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+}
+
+#lesson h3 {
+  margin: 14px 0 6px;
+  font-size: 13px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: #f2c14e;
+}
+
+#lesson ol {
+  margin: 0;
+  padding-left: 1.2em;
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+#lesson li + li {
+  margin-top: 6px;
+}
+
+#lesson form > button {
+  margin-top: 16px;
+  padding: 12px 22px;
+  border: 0;
+  background: #f2c14e;
+  color: #1b2430;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+#lesson form > button:focus-visible {
+  outline: 2px solid #f4efe4;
+  outline-offset: 3px;
 }
 
 .keybinds-list {
@@ -695,9 +778,17 @@ body {
   }
 }
 
-@media (max-width: 680px), (max-height: 520px) {
-  #keybinds {
-    display: none;
+@media (max-height: 520px) {
+  #coach {
+    font-size: 16px;
+  }
+
+  #lesson {
+    padding: 14px;
+  }
+
+  #lesson h2 {
+    font-size: 24px;
   }
 }
 

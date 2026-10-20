@@ -5,12 +5,12 @@ import { applyKick, openingLine, type KickMark, type ShootoutLine } from './shoo
 
 /**
  * How long the net, the dive, and the reaction stay up before the next taker.
- * 45 ticks is three quarters of a second. The ball's flight is already over.
+ * 150 ticks is two and a half seconds. The ball's flight is already over.
  */
-export const RESULT_BEAT_TICKS = 45;
+export const RESULT_BEAT_TICKS = 150;
 
-/** The result can be skipped once it has been on screen for half a second. */
-export const SKIP_BEAT_TICKS = 30;
+/** The result can be skipped once it has been on screen for a second. */
+export const SKIP_BEAT_TICKS = 60;
 
 export interface ShootoutReset {
   parkBall(): void;

@@ -26,6 +26,9 @@ import { STUTTER_DELAY_S, stutterProgress } from './strike-styles';
 
 export type ShotPhase = 'aiming' | 'run-up' | 'struck';
 
+/** The whistle. Aim can move. Power, release, and the shot clock wait. */
+export const PLACE_BEAT_TICKS = 90;
+
 /** What the picture and the meters may read. No setters. */
 export interface ShotView {
   readonly phase: ShotPhase;
@@ -43,6 +46,7 @@ export interface ShotView {
   readonly timerRemainingS: number;
   readonly runUpProgress: number;
   readonly stutter: boolean;
+  readonly placing: boolean;
   readonly input: ShotInput | null;
 }
 
@@ -54,6 +58,8 @@ export interface ShotClock {
 export interface ShotModel extends System, ShotClock {
   readonly actions: ShotActions;
   setActive(active: boolean): void;
+  /** Played matches hold a whistle before the shot clock. Watch mode leaves this off. */
+  setRitual(ritual: boolean): void;
   view(): ShotView;
 }
 
@@ -67,6 +73,8 @@ export function createShotModel(
   actions: ShotActions = createShotActions(),
 ): ShotModel {
   let active = true;
+  let ritual = false;
+  let placeTicks = 0;
   let phase: ShotPhase = 'aiming';
   let aimX = 0;
   let aimY = quantizeMetres(tuning.pitch.goalHeightM / 2);
@@ -93,6 +101,9 @@ export function createShotModel(
       if (value && phase !== 'aiming') {
         openAim();
       }
+    },
+    setRitual(value: boolean): void {
+      ritual = value;
     },
     update(context): void {
       const release = actions.release;
@@ -140,6 +151,7 @@ export function createShotModel(
         timerRemainingS: remainingTicks / SIM_HZ,
         runUpProgress,
         stutter: phase === 'aiming' ? actions.stutter : stuttering,
+        placing: isPlacing(),
         input: locked,
       };
     },
@@ -160,7 +172,12 @@ export function createShotModel(
       }
       shotRelease = false;
     }
-    applyInput(context.dt);
+    applyAim(context.dt);
+    if (isPlacing()) {
+      placeTicks += 1;
+      return;
+    }
+    applyCharge(context.dt);
     aimingTicks += 1;
     const offset = shownMarker();
     const timedOut = aimingTicks >= ticksForSeconds(tuning.shot.shotTimerS);
@@ -176,19 +193,26 @@ export function createShotModel(
     }
   }
 
-  function applyInput(dt: number): void {
+  function isPlacing(): boolean {
+    return ritual && phase === 'aiming' && placeTicks < PLACE_BEAT_TICKS;
+  }
+
+  function applyAim(dt: number): void {
     if (actions.aimX !== null && actions.aimY !== null) {
       const placed = clampAim(actions.aimX, actions.aimY);
       aimX = placed.x;
       aimY = placed.y;
-    } else {
-      const placed = clampAim(
-        aimX + actions.nudgeX * tuning.shot.aimSpeedMps * dt,
-        aimY + actions.nudgeY * tuning.shot.aimSpeedMps * dt,
-      );
-      aimX = placed.x;
-      aimY = placed.y;
+      return;
     }
+    const placed = clampAim(
+      aimX + actions.nudgeX * tuning.shot.aimSpeedMps * dt,
+      aimY + actions.nudgeY * tuning.shot.aimSpeedMps * dt,
+    );
+    aimX = placed.x;
+    aimY = placed.y;
+  }
+
+  function applyCharge(dt: number): void {
     if (actions.powerHeld && !ignoreHold) {
       power = clampUnit(power + dt / tuning.shot.powerFillS);
       const axis = clampSigned(actions.curveAxis);
@@ -265,6 +289,7 @@ export function createShotModel(
     power = 0;
     curve = 0;
     aimingTicks = 0;
+    placeTicks = 0;
     runUpElapsed = 0;
     resultBeat = 0;
     grade = null;

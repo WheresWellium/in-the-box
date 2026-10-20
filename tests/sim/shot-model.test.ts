@@ -7,6 +7,7 @@ import {
   gradeForOffset,
   markerOffsetMs,
   overPowerRiseM,
+  PLACE_BEAT_TICKS,
   RESULT_BEAT_TICKS,
   Simulation,
   ticksForSeconds,
@@ -41,7 +42,7 @@ describe('shot grades', () => {
 
   it('turns the run-up and the shot clock into exact tick counts', () => {
     expect(ticksForSeconds(tuning.shot.runUpS)).toBe(42);
-    expect(ticksForSeconds(tuning.shot.shotTimerS)).toBe(360);
+    expect(ticksForSeconds(tuning.shot.shotTimerS)).toBe(600);
   });
 
   it('starts the timing marker on the left edge', () => {
@@ -142,9 +143,9 @@ describe('shot model', () => {
     expect(contact).toEqual([{ type: 'BallContact', contactQuality: 'poor' }]);
   });
 
-  it('auto-shoots at 6 seconds with a poor grade, then waits out the same run-up', () => {
+  it('auto-shoots at 10 seconds with a poor grade, then waits out the same run-up', () => {
     const { simulation, shot } = kick(10);
-    for (let step = 0; step < 359; step += 1) {
+    for (let step = 0; step < 599; step += 1) {
       simulation.step();
     }
     expect(shot.view().phase).toBe('aiming');
@@ -153,7 +154,7 @@ describe('shot model', () => {
     expect(shot.view().phase).toBe('run-up');
     expect(shot.view().autoShot).toBe(true);
     expect(shot.view().timingGrade).toBe('poor');
-    expect(shot.view().confirmTick).toBe(359);
+    expect(shot.view().confirmTick).toBe(599);
     expect(simulation.ballView().state).toBe('idle');
     for (let step = 0; step < 41; step += 1) {
       simulation.step();
@@ -218,6 +219,37 @@ describe('shot model', () => {
     expect(shot.view().phase).toBe('aiming');
     expect(shot.view().power).toBe(0);
     expect(results).toHaveLength(1);
+  });
+
+  it('lets the reticle move during the whistle and starts the clock only after it', () => {
+    const { simulation, shot, actions } = kick(12);
+    shot.setRitual(true);
+    actions.aimX = 1.4;
+    actions.aimY = 1.1;
+    actions.powerHeld = true;
+    actions.release = true;
+    simulation.step();
+    expect(shot.view().placing).toBe(true);
+    expect(shot.view().phase).toBe('aiming');
+    expect(shot.view().aimX).toBeCloseTo(1.4, 3);
+    expect(shot.view().power).toBe(0);
+    for (let step = 1; step < PLACE_BEAT_TICKS; step += 1) {
+      actions.release = true;
+      simulation.step();
+      expect(shot.view().phase).toBe('aiming');
+      expect(shot.view().power).toBe(0);
+    }
+    expect(shot.view().placing).toBe(false);
+    const timer = ticksForSeconds(tuning.shot.shotTimerS);
+    for (let step = 0; step < timer - 1; step += 1) {
+      simulation.step();
+      expect(shot.view().phase).toBe('aiming');
+      expect(shot.view().autoShot).toBe(false);
+    }
+    simulation.step();
+    expect(shot.view().phase).toBe('run-up');
+    expect(shot.view().autoShot).toBe(true);
+    expect(shot.view().confirmTick).toBe(PLACE_BEAT_TICKS + timer - 1);
   });
 });
 

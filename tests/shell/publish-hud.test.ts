@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DIVE_ZONES } from '@/core';
 import {
   bannerCopy,
+  coachCopy,
   DIVE_PAD,
   diveCellCopy,
   divePadLabel,
@@ -70,6 +71,27 @@ describe('shootout board', () => {
       'pending',
       'pending',
     ]);
+  });
+
+  it('coaches one sentence for the whistle, the kick, and the save', () => {
+    const quiet = {
+      placing: false,
+      phase: 'aiming' as const,
+      power: 0,
+      keeper: false,
+      live: true,
+      winner: false,
+    };
+    expect(coachCopy({ ...quiet, placing: true }).startsWith('Get set')).toBe(true);
+    expect(coachCopy({ ...quiet, placing: true, keeper: true })).toBe(
+      'Get set. He has not struck yet.',
+    );
+    expect(coachCopy(quiet)).toBe('Move the gold mark. Hold to load power.');
+    expect(coachCopy({ ...quiet, power: 0.4 })).toBe('Release when the mark crosses the gold bar.');
+    expect(coachCopy({ ...quiet, phase: 'run-up' })).toBe('Locked in. Watch the strike.');
+    expect(coachCopy({ ...quiet, keeper: true })).toBe('Pick a square before he strikes.');
+    expect(coachCopy({ ...quiet, live: false })).toBe('');
+    expect(coachCopy({ ...quiet, winner: true })).toBe('');
   });
 
   it('lists web keybinds for both shooting and keeping', () => {

@@ -130,7 +130,7 @@ describe('shootout match', () => {
   it('stops the shot clock and parks both actors once a winner is decided', () => {
     const simulation = new Simulation(4);
     simulation.stage(tuning);
-    const { shot, keeper, shootout, cpu } = assembleSlice(simulation, tuning);
+    const { shot, actions, keeper, shootout, cpu } = assembleSlice(simulation, tuning);
     simulation.sealMatch();
     cpu.assign({ role: 'keep', personality: 'rookie', difficulty: 'normal' });
     const miss: ShotResult = { ...goal, outcome: 'miss' };
@@ -142,12 +142,16 @@ describe('shootout match', () => {
       if (shootout.view().winner !== null) {
         break;
       }
+      actions.settleSkip = true;
       while (shootout.view().settling) {
         simulation.step();
       }
     }
     expect(shootout.view().winner).toBe('B');
-    for (let tick = 0; tick < 500; tick += 1) {
+    while (shootout.view().settling) {
+      simulation.step();
+    }
+    for (let tick = 0; tick < 700; tick += 1) {
       simulation.step();
     }
     expect(shot.view().phase).toBe('aiming');

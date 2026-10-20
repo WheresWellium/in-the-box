@@ -19,6 +19,8 @@ export interface ShotMeterFrame {
   stutter: boolean;
   /** The human is in goal, so the shot meters stay off the screen. */
   keeper?: boolean;
+  /** The whistle is still holding. The meters stay down until the clock starts. */
+  placing?: boolean;
 }
 
 export interface MeterCopy {
@@ -32,7 +34,7 @@ export interface MeterCopy {
 }
 
 export function meterCopy(frame: ShotMeterFrame): MeterCopy {
-  if (frame.keeper) {
+  if (frame.keeper || frame.placing) {
     return {
       visible: false,
       timer: '',
@@ -74,12 +76,8 @@ export function meterCopy(frame: ShotMeterFrame): MeterCopy {
         timerKind: timer === '' ? 'none' : 'clock',
         status: '',
         grade: null,
-        hint: frame.stutter
-          ? 'Stutter armed. The run-up will pause.'
-          : frame.power > 0.02
-            ? describeStrike(frame.power, frame.curve)
-            : 'Q pauses the run-up. Hold to load. Release on the mark.',
-        showHelp: frame.power > 0.02,
+        hint: frame.power > 0.02 ? describeStrike(frame.power, frame.curve) : '',
+        showHelp: false,
       };
     }
     default:

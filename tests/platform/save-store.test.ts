@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createDefaultSave, SAVE_VERSION } from '@/data';
+import { createDefaultSave, migrateToLessonSeen, SAVE_VERSION } from '@/data';
 import { checksumOf, SaveStore, stableStringify } from '@/platform';
 
 import { memoryStore } from '../support/memory-store';
@@ -36,6 +36,23 @@ describe('save store', () => {
     storage.set('save', JSON.stringify({ version: SAVE_VERSION + 1, checksum: '00', data: {} }));
     expect(new SaveStore(storage, 'save').load()).toBeNull();
     expect(storage.get('save.backup')).toBeTruthy();
+  });
+
+  it('migrates a version 1 save and keeps the lesson unseen', () => {
+    const storage = memoryStore();
+    const legacy = createDefaultSave();
+    const versionOne = {
+      ...legacy,
+      version: 1,
+      settings: { ...legacy.settings },
+    };
+    delete (versionOne.settings as { lessonSeen?: boolean }).lessonSeen;
+    const store = new SaveStore(storage, 'save', [migrateToLessonSeen]);
+    storage.set('save', JSON.stringify({ version: 1, checksum: 'legacy', data: versionOne }));
+    const loaded = store.load();
+    expect(loaded?.version).toBe(SAVE_VERSION);
+    expect(loaded?.settings.lessonSeen).toBe(false);
+    expect(loaded?.profile.displayName).toBe('Striker');
   });
 
   it('checksums objects independently of key order', () => {

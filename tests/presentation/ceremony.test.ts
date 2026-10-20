@@ -29,6 +29,20 @@ describe('penalty ceremony', () => {
     place('result', 0);
     expect(position.z).toBeLessThan(8);
     expect(target.z).toBeLessThan(2);
+
+    placeCamera(
+      'flight',
+      { ballX: 1.4, ballY: 1.6, ballZ: 3.2, runUp: 1, reducedMotion: false },
+      rest,
+      look,
+      position,
+      target,
+      8,
+      1.7,
+    );
+    expect(target.x).toBeCloseTo(1.4, 5);
+    expect(target.y).toBeCloseTo(1.6, 5);
+    expect(target.z).toBeCloseTo(3.2, 5);
   });
 
   it('keeps a reduced-motion wait on the shoulder', () => {

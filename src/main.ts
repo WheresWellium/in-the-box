@@ -8,7 +8,7 @@ import {
   type DiveZone,
   type FrameAdvance,
 } from '@/core';
-import { createDefaultTuning, strings } from '@/data';
+import { createDefaultSave, createDefaultTuning, migrateToLessonSeen, strings } from '@/data';
 import {
   aimOnGoalPlane,
   bindWebglContext,
@@ -34,12 +34,14 @@ import {
 } from '@/platform';
 import {
   bannerCopy,
+  bindCoach,
   bindDivePad,
-  bindKeybinds,
+  bindLesson,
   bindMatchInput,
   bindScoreboard,
   bindShotControls,
   bindShotMeter,
+  coachCopy,
   hideGate,
   showGate,
 } from '@/shell';
@@ -63,10 +65,13 @@ async function boot(): Promise<void> {
   }
 
   const tuning = createDefaultTuning();
-  const save = new SaveStore(browserKeyValueStore(localStorage), SAVE_STORAGE_KEY).load();
+  const saveStore = new SaveStore(browserKeyValueStore(localStorage), SAVE_STORAGE_KEY, [
+    migrateToLessonSeen,
+  ]);
+  const record = saveStore.load() ?? createDefaultSave();
   const tier = resolveQualityTier({
     url: qualityOverrideFromSearch(window.location.search),
-    saved: save?.settings.quality ?? 'auto',
+    saved: record.settings.quality,
     unmaskedRenderer: detectUnmaskedRenderer(),
   });
   const detailed = tier === 'high';
@@ -83,6 +88,8 @@ async function boot(): Promise<void> {
   const { shot, actions, keeper, cpu, shootout } = assembleSlice(simulation, tuning);
   if (watching) {
     shootout.setEngaged(false);
+  } else {
+    shot.setRitual(true);
   }
   const sweepWatch = createSweepWatch();
   if (!watching) {
@@ -157,9 +164,14 @@ async function boot(): Promise<void> {
   const flashEl = document.querySelector('#flash');
   const pauseEl = document.querySelector('#pause');
   const scoreHost = document.querySelector('#scoreboard');
-  const keybindsHost = document.querySelector('#keybinds');
-  const keybinds =
-    !watching && keybindsHost instanceof HTMLElement ? bindKeybinds(keybindsHost) : null;
+  const coachHost = document.querySelector('#coach');
+  const coach = coachHost instanceof HTMLElement ? bindCoach(coachHost) : null;
+  const lessonDialog = document.querySelector('#lesson');
+  const helpButton = document.querySelector('#help');
+  let lessonHold = false;
+  let holdForLesson = (hold: boolean): void => {
+    lessonHold = hold;
+  };
   const scoreboard =
     !watching && scoreHost instanceof HTMLElement
       ? bindScoreboard(scoreHost, () => {
@@ -170,6 +182,24 @@ async function boot(): Promise<void> {
   if (watching && scoreHost instanceof HTMLElement) {
     scoreHost.hidden = true;
   }
+  if (watching && helpButton instanceof HTMLElement) {
+    helpButton.hidden = true;
+  }
+  const lesson =
+    !watching &&
+    lessonDialog instanceof HTMLDialogElement &&
+    helpButton instanceof HTMLButtonElement
+      ? bindLesson(lessonDialog, helpButton, () => {
+          holdForLesson(true);
+        })
+      : null;
+  lessonDialog?.addEventListener('close', () => {
+    holdForLesson(false);
+    if (!record.settings.lessonSeen) {
+      record.settings.lessonSeen = true;
+      saveStore.save(record);
+    }
+  });
   const unlockAudio = (): void => {
     stingers.unlock();
   };
@@ -334,7 +364,17 @@ async function boot(): Promise<void> {
       inputGate.live = !watching && board.live;
       inputGate.replaying = replay.playing();
       scoreboard?.render(board);
-      keybinds?.render(board.next === 'B' ? 'keep' : 'shoot', !watching && board.winner === null);
+      const keepingNow = !watching && board.live && !board.humanShoots && !replay.playing();
+      coach?.render(
+        coachCopy({
+          placing: aim.placing,
+          phase: aim.phase,
+          power: aim.power,
+          keeper: keepingNow,
+          live: !watching && board.live && !replay.playing(),
+          winner: board.winner !== null,
+        }),
+      );
       const placed = board.live && aim.phase === 'aiming';
       if (placed) {
         if (!whistled) {
@@ -387,6 +427,7 @@ async function boot(): Promise<void> {
         timerRemainingS: aim.timerRemainingS,
         stutter: aim.stutter,
         keeper: keeping || matchOver,
+        placing: aim.placing && !matchOver,
       });
       const ball = findBall(interpolated);
       if (ball) {
@@ -439,10 +480,12 @@ async function boot(): Promise<void> {
         const decisiveFlight = board.decisive && view.state === 'in-flight';
         if (reducedMotion) {
           stepper.setPlaybackScale(decisiveFlight && progress > 0.85 ? 0.7 : 1);
+        } else if (decisiveFlight && progress > 0.62) {
+          stepper.setPlaybackScale(tuning.juice.slowMotionScale);
+        } else if (view.state === 'in-flight' && progress > 2 / 3) {
+          stepper.setPlaybackScale(0.65);
         } else {
-          stepper.setPlaybackScale(
-            decisiveFlight && progress > 0.62 ? tuning.juice.slowMotionScale : 1,
-          );
+          stepper.setPlaybackScale(1);
         }
         match.present(frameSeconds);
         const phase = played
@@ -481,9 +524,16 @@ async function boot(): Promise<void> {
       }
     },
   });
-  setUserPaused = (paused) => {
-    loop.setUserPaused(paused);
+  setUserPaused = (next) => {
+    loop.setUserPaused(next || lessonHold);
   };
+  holdForLesson = (hold: boolean): void => {
+    lessonHold = hold;
+    loop.setUserPaused(paused || lessonHold);
+  };
+  if (lesson && !record.settings.lessonSeen) {
+    lesson.show();
+  }
 
   const resize = (): void => {
     const width = window.innerWidth;
@@ -508,11 +558,11 @@ async function boot(): Promise<void> {
     },
   });
   window.addEventListener('keydown', (event) => {
-    if (event.code !== 'Escape' || watching || !inputGate.live) {
+    if (event.code !== 'Escape' || watching || !inputGate.live || lesson?.open) {
       return;
     }
     paused = !paused;
-    loop.setUserPaused(paused);
+    loop.setUserPaused(paused || lessonHold);
     if (pauseEl instanceof HTMLElement) {
       pauseEl.hidden = !paused;
     }

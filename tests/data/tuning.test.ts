@@ -18,7 +18,7 @@ describe('tuning configuration', () => {
     expect(tuning.shot.perfectWindowMs).toBe(120);
     expect(tuning.shot.goodWindowMs).toBe(250);
     expect(tuning.shot.runUpS).toBe(0.7);
-    expect(tuning.shot.shotTimerS).toBe(6);
+    expect(tuning.shot.shotTimerS).toBe(10);
     expect(tuning.keeper.reachM).toBe(2.6);
     expect(tuning.keeper.zoneCount).toBe(6);
     expect(tuning.rules.kicksPerSide).toBe(5);

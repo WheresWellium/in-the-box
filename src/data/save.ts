@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /** Save record (TDD B.13 and D.6). Version 1. Migrations run one step at a time. */
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 const volume = z.number().min(0).max(1);
 
@@ -30,6 +30,8 @@ export const saveDataSchema = z.object({
     timingAssist: z.boolean(),
     textScale: z.number().min(1).max(1.5),
     leftHanded: z.boolean(),
+    /** The opening kick lesson has been dismissed. */
+    lessonSeen: z.boolean(),
   }),
   records: z.record(
     z.string(),
@@ -62,6 +64,24 @@ export const saveDataSchema = z.object({
 
 export type SaveData = z.infer<typeof saveDataSchema>;
 
+/** Version 1 had no lesson flag. A missing lesson counts as unseen. */
+export function migrateToLessonSeen(data: unknown): unknown {
+  if (typeof data !== 'object' || data === null) {
+    return data;
+  }
+  const record = { ...(data as Record<string, unknown>) };
+  const settings = record.settings;
+  if (typeof settings === 'object' && settings !== null) {
+    const next = { ...(settings as Record<string, unknown>) };
+    if (!('lessonSeen' in next)) {
+      next.lessonSeen = false;
+    }
+    record.settings = next;
+  }
+  record.version = SAVE_VERSION;
+  return record;
+}
+
 export function createDefaultSave(): SaveData {
   return saveDataSchema.parse({
     version: SAVE_VERSION,
@@ -80,6 +100,7 @@ export function createDefaultSave(): SaveData {
       timingAssist: false,
       textScale: 1,
       leftHanded: false,
+      lessonSeen: false,
     },
     records: {},
     daily: { streak: 0, lastAttemptDate: null, history: [] },

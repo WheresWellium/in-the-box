@@ -27,7 +27,8 @@ describe('shot meter copy', () => {
     expect(meterCopy(frame({ timerRemainingS: 2 })).timer).toBe('2');
     expect(meterCopy(frame({ timerRemainingS: 0.2 })).timer).toBe('1');
     expect(meterCopy(frame({ power: 0 })).showHelp).toBe(false);
-    expect(meterCopy(frame({ power: 0.5 })).showHelp).toBe(true);
+    expect(meterCopy(frame({ power: 0.5 })).showHelp).toBe(false);
+    expect(meterCopy(frame({ placing: true, power: 0.5 })).visible).toBe(false);
   });
 
   it('names the run-up and the grade, and leaves the flight picture clear', () => {

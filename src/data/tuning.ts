@@ -164,7 +164,7 @@ export function createDefaultTuning(): TuningConfig {
       wobblePerfectM: 0.1,
       wobbleGoodM: 0.35,
       wobblePoorM: 0.8,
-      shotTimerS: 6,
+      shotTimerS: 10,
       runUpS: 0.7,
       aimMarginM: 0.5,
       overPowerStart: 0.9,

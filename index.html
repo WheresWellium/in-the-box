@@ -29,7 +29,21 @@
         <p id="call" hidden></p>
         <button id="rematch" type="button" hidden>Rematch</button>
       </div>
-      <aside id="keybinds" aria-label="Controls" hidden></aside>
+      <button id="help" type="button">Help</button>
+      <p id="coach" hidden></p>
+      <dialog id="lesson" aria-labelledby="lesson-title">
+        <form method="dialog">
+          <h2 id="lesson-title">Take the kick</h2>
+          <ol>
+            <li>Aim the gold mark on the goal.</li>
+            <li>Hold to load power. A and D bend it.</li>
+            <li>Release as the mark crosses the gold bar.</li>
+          </ol>
+          <div data-binds="shoot"></div>
+          <div data-binds="keep"></div>
+          <button type="submit" value="play">Take the kick</button>
+        </form>
+      </dialog>
       <div id="vignette" hidden></div>
       <div id="flash"></div>
       <p id="banner" hidden></p>
