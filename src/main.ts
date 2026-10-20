@@ -7,6 +7,7 @@ import {
   type BodySnapshot,
   type DiveZone,
   type FrameAdvance,
+  type KickOutcome,
   type ShootoutMode,
 } from '@/core';
 import { createDefaultSave, createDefaultTuning, migrateToLessonSeen, strings } from '@/data';
@@ -22,6 +23,7 @@ import {
   createReplayBuffer,
   createStingers,
   fillInterpolatedBodies,
+  type Stingers,
 } from '@/presentation';
 import {
   BrowserLoop,
@@ -146,6 +148,7 @@ async function boot(): Promise<void> {
     stepper.holdTicks(ticksForMilliseconds(milliseconds));
     stingers.strike(event.contactQuality === 'perfect');
     flash = reducedMotion ? 0.16 : 0.45;
+    buzz(reducedMotion, event.contactQuality === 'perfect' ? [10, 16, 14] : 12);
   });
   simulation.events.on('BallHitFrame', () => {
     match.pulseFrame();
@@ -155,15 +158,9 @@ async function boot(): Promise<void> {
   simulation.events.on('KickResolved', (event) => {
     match.react(event.result.outcome);
     match.pulseShake();
-    if (event.result.outcome === 'goal') {
-      roarLeft = 1.1;
-      stingers.net();
-    } else if (event.result.outcome === 'save') {
-      roarLeft = 0.7;
-      stingers.glove();
-    } else if (event.result.outcome === 'miss') {
-      stingers.miss();
-    }
+    answerKick(event.result.outcome, reducedMotion, stingers, (seconds) => {
+      roarLeft = seconds;
+    });
   });
   simulation.events.on('ReplayRequested', () => {
     replay.start();
@@ -459,6 +456,7 @@ async function boot(): Promise<void> {
         roarLeft = Math.max(0, roarLeft - frameSeconds);
       }
       stingers.bed(board.pressure, crowdMoment(roaring, aim.phase, simulation.ballView().state));
+      match.setCrowd(roaring ? Math.min(1, roarLeft) : 0);
       stingers.heartbeat(board.pressure >= 2 && board.live && !replay.playing());
       const matchOver = !watching && board.winner !== null;
       if (keeperCard instanceof HTMLElement) {
@@ -639,6 +637,43 @@ async function boot(): Promise<void> {
     event.preventDefault();
   });
   loop.start();
+}
+
+function answerKick(
+  outcome: KickOutcome,
+  reducedMotion: boolean,
+  stingers: Stingers,
+  roar: (seconds: number) => void,
+): void {
+  switch (outcome) {
+    case 'goal':
+      roar(1.6);
+      stingers.net();
+      buzz(reducedMotion, [18, 30, 24]);
+      return;
+    case 'save':
+      roar(1.1);
+      stingers.glove();
+      buzz(reducedMotion, 16);
+      return;
+    case 'post':
+      roar(0.7);
+      return;
+    case 'miss':
+      stingers.miss();
+      return;
+    default: {
+      const never: never = outcome;
+      throw new Error(`Unknown kick outcome ${String(never)}`);
+    }
+  }
+}
+
+function buzz(reducedMotion: boolean, pattern: number | number[]): void {
+  if (reducedMotion || typeof navigator.vibrate !== 'function') {
+    return;
+  }
+  navigator.vibrate(pattern);
 }
 
 function crowdMoment(

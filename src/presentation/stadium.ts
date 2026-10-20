@@ -19,6 +19,17 @@ const CROWD = 8 * 18;
 export interface Stadium {
   readonly group: Group;
   readonly sun: DirectionalLight;
+  cheer(amount: number, time: number): void;
+}
+
+/** How far one spectator rises on a roar. Zero when the stand is quiet. */
+export function crowdLift(index: number, amount: number, time: number): number {
+  if (amount <= 0) {
+    return 0;
+  }
+  const wave = Math.sin(time * 16 + index * 0.65);
+  const rise = amount * 0.16 * Math.max(0, wave);
+  return rise > 0.22 ? 0.22 : rise;
 }
 
 /**
@@ -31,7 +42,8 @@ export function buildStadium(shadows: boolean): Stadium {
   group.add(buildGround(shadows));
   group.add(buildBowl());
   group.add(buildHoarding());
-  group.add(buildCrowd());
+  const crowd = buildCrowd();
+  group.add(crowd.mesh);
 
   const hemi = new HemisphereLight(0xb7c6d6, 0x1a4030, 0.55);
   const ambient = new AmbientLight(0xfff4e5, 0.18);
@@ -39,7 +51,32 @@ export function buildStadium(shadows: boolean): Stadium {
   const fill = new DirectionalLight(0x9bb7d4, 0.38);
   fill.position.set(-12, 9, -4);
   group.add(hemi, ambient, sun, fill);
-  return { group, sun };
+  let cheering = false;
+  return {
+    group,
+    sun,
+    cheer(amount: number, time: number): void {
+      const live = amount > 0.02;
+      if (!live && !cheering) {
+        return;
+      }
+      cheering = live;
+      const dummy = new Object3D();
+      for (let index = 0; index < crowd.seats.length; index += 1) {
+        const seat = crowd.seats[index];
+        if (!seat) {
+          continue;
+        }
+        const lift = crowdLift(index, amount, time);
+        dummy.position.set(seat.x, seat.y + lift, seat.z);
+        dummy.scale.set(seat.sx, seat.sy + lift, seat.sz);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        crowd.mesh.setMatrixAt(index, dummy.matrix);
+      }
+      crowd.mesh.instanceMatrix.needsUpdate = true;
+    },
+  };
 }
 
 function buildGround(shadows: boolean): Mesh {
@@ -71,7 +108,7 @@ function buildHoarding(): Mesh {
   return board;
 }
 
-function buildCrowd(): InstancedMesh {
+function buildCrowd(): { mesh: InstancedMesh; seats: Seat[] } {
   const mesh = new InstancedMesh(
     new BoxGeometry(1, 1, 1),
     new MeshStandardMaterial({ roughness: 0.8 }),
@@ -81,12 +118,22 @@ function buildCrowd(): InstancedMesh {
   const home = new Color('#d23a2e');
   const away = new Color('#1d4e89');
   const scarf = new Color('#f2c14e');
+  const seats: Seat[] = [];
   let index = 0;
   for (let row = 0; row < 8; row += 1) {
     for (let column = 0; column < 18; column += 1) {
       const tall = ((column * 3 + row) % 5) * 0.04;
-      dummy.position.set(-12.2 + column * 1.44, 1.35 + row * 0.62, -6.15);
-      dummy.scale.set(0.38, 0.46 + tall, 0.32);
+      const seat = {
+        x: -12.2 + column * 1.44,
+        y: 1.35 + row * 0.62,
+        z: -6.15,
+        sx: 0.38,
+        sy: 0.46 + tall,
+        sz: 0.32,
+      };
+      seats.push(seat);
+      dummy.position.set(seat.x, seat.y, seat.z);
+      dummy.scale.set(seat.sx, seat.sy, seat.sz);
       dummy.rotation.set(0, 0, 0);
       dummy.updateMatrix();
       mesh.setMatrixAt(index, dummy.matrix);
@@ -100,7 +147,16 @@ function buildCrowd(): InstancedMesh {
     mesh.instanceColor.needsUpdate = true;
   }
   mesh.count = index;
-  return mesh;
+  return { mesh, seats };
+}
+
+interface Seat {
+  x: number;
+  y: number;
+  z: number;
+  sx: number;
+  sy: number;
+  sz: number;
 }
 
 function buildSun(shadows: boolean): DirectionalLight {

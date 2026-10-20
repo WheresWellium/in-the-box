@@ -58,6 +58,7 @@ export interface MatchScene {
   pulseFrame(): void;
   rippleNet(): void;
   present(frameSeconds: number): void;
+  setCrowd(amount: number): void;
   setShot(picture: ShotPicture): void;
   setKeeper(picture: KeeperPicture): void;
   setTell(side: 'left' | 'centre' | 'right' | null): void;
@@ -74,6 +75,7 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
   scene.add(stadium.group);
   const sun = stadium.sun;
   let suddenDeath = false;
+  let crowd = 0;
 
   scene.add(buildPitch(tuning.shot.spotDistanceM));
 
@@ -138,14 +140,17 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
     rippleNet(): void {
       netRipple = 1;
     },
+    setCrowd(amount: number): void {
+      crowd = amount < 0 ? 0 : amount > 1 ? 1 : amount;
+    },
     present(frameSeconds: number): void {
       const dt = frameSeconds > 0.05 ? 0.05 : frameSeconds;
       frameFlash = Math.max(0, frameFlash - dt / 0.14);
-      netRipple = Math.max(0, netRipple - dt / 0.32);
+      netRipple = Math.max(0, netRipple - dt / 0.5);
       goal.frame.emissiveIntensity = frameFlash * 1.4;
-      const bulge = 1 + netRipple * 0.22;
+      const bulge = 1 + netRipple * 0.48;
       goal.net.scale.set(1, 1, bulge);
-      goal.net.position.z = goal.netRestZ - netRipple * 0.16;
+      goal.net.position.z = goal.netRestZ - netRipple * 0.32;
       reticleTime += dt;
       const pulse = reducedMotion || !reticleLive ? 1 : 1 + Math.sin(reticleTime * 4.2) * 0.04;
       reticle.group.scale.set(pulse, pulse, 1);
@@ -161,6 +166,7 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
         shooter.group.position.y += Math.abs(Math.sin(lineTime * 1.9)) * 0.012;
       }
       sun.intensity = suddenDeath && !reducedMotion ? 2.5 + Math.sin(lineTime * 7) * 0.12 : 2.5;
+      stadium.cheer(reducedMotion ? 0 : crowd, lineTime);
       if (shakeLeft > 0) {
         shakeLeft = Math.max(0, shakeLeft - dt / 0.15);
         shakeClock += dt;

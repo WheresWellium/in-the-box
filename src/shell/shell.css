@@ -308,6 +308,11 @@ body {
 .dot[data-mark='goal'] {
   background: #f2c14e;
   border-color: #f2c14e;
+  animation: dot-score 0.35s ease;
+}
+
+#call:not([hidden]) {
+  animation: call-in 0.22s ease;
 }
 
 .dot[data-mark='miss'] {
@@ -335,6 +340,29 @@ body {
   50% {
     transform: scale(1.18);
     opacity: 1;
+  }
+}
+
+@keyframes dot-score {
+  0% {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.35);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes call-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
   }
 }
 
@@ -923,6 +951,11 @@ body {
   }
 
   .dot[data-mark='next'] {
+    animation: none;
+  }
+
+  #call:not([hidden]),
+  .dot[data-mark='goal'] {
     animation: none;
   }
 }
