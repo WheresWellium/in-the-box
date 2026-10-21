@@ -9,10 +9,15 @@ export interface CoachFrame {
   cover?: boolean;
   /** Hot-seat aim. The other player is asked to look away. */
   privateAim?: boolean;
+  /** The picture is rewinding a kick that just finished. */
+  replaying?: boolean;
 }
 
 /** One sentence for the moment. The big call owns the result. */
 export function coachCopy(frame: CoachFrame): string {
+  if (frame.replaying) {
+    return 'Replay. Press anything to skip.';
+  }
   if (frame.winner || !frame.live) {
     return '';
   }

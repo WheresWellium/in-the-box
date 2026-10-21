@@ -19,6 +19,11 @@ export interface ShotActions {
   stutter: boolean;
   /** Skip the rest of the result hold once it has been readable. */
   settleSkip: boolean;
+  /**
+   * The shootout is replaying this kick. The shot model stays on the result
+   * so the next aim cannot open while the picture is still in the past.
+   */
+  replayHold: boolean;
 }
 
 export function createShotActions(): ShotActions {
@@ -32,5 +37,6 @@ export function createShotActions(): ShotActions {
     release: false,
     stutter: false,
     settleSkip: false,
+    replayHold: false,
   };
 }

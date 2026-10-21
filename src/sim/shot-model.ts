@@ -106,6 +106,10 @@ export function createShotModel(
       ritual = value;
     },
     update(context): void {
+      if (actions.replayHold) {
+        actions.release = false;
+        return;
+      }
       const release = actions.release;
       actions.release = false;
       switch (phase) {

@@ -4,7 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 
-import { CLIP_MARKERS, createMatchPlayer, loadFoxCaptain } from '@/presentation/players';
+import {
+  CLIP_MARKERS,
+  createMatchPlayer,
+  loadFoxCaptain,
+  strikeContactGap,
+} from '@/presentation/players';
 
 const foxPath = fileURLToPath(new URL('../../assets/characters/fox-captain.glb', import.meta.url));
 
@@ -13,6 +18,56 @@ describe('arcade rig', () => {
     const file = readFileSync(foxPath);
     const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
     await loadFoxCaptain(bytes);
+  });
+
+  it('meets the strike on the same pose the run-up ends on', () => {
+    figure('goal');
+    expect(strikeContactGap()).toBeLessThan(0.02);
+  });
+
+  it('holds the contact pose while the clock is stopped, then follows through', () => {
+    const player = figure('goal');
+    player.stride(1);
+    player.update(0);
+    player.followThrough();
+    player.update(0);
+    const foot = new Vector3();
+    player.footWorld(foot);
+    const held = foot.clone();
+    player.update(0);
+    player.footWorld(foot);
+    expect(foot.distanceTo(held)).toBeLessThan(0.001);
+    player.update(0.05);
+    player.footWorld(foot);
+    expect(foot.distanceTo(held)).toBeGreaterThan(0.002);
+  });
+
+  it('folds a mistimed strike without leaving the plant', () => {
+    const placed = figure('goal');
+    const poor = figure('goal');
+    placed.aim(0, 1.2, 0.8, 0, 'perfect');
+    poor.aim(0, 1.2, 0.8, 0, 'poor');
+    placed.stride(1);
+    poor.stride(1);
+    placed.followThrough();
+    poor.followThrough();
+    for (let tick = 0; tick < 12; tick += 1) {
+      placed.update(1 / 60);
+      poor.update(1 / 60);
+    }
+    const placedChest = placed.group.getObjectByName('mixamorigSpine2');
+    const poorChest = poor.group.getObjectByName('mixamorigSpine2');
+    if (!placedChest || !poorChest) {
+      throw new Error('Fox captain is missing its chest');
+    }
+    const gap = quaternionAngle(placedChest.quaternion, poorChest.quaternion);
+    expect(gap).toBeGreaterThan(0.05);
+    expect(gap).toBeLessThan(0.45);
+    const foot = new Vector3();
+    poor.group.updateMatrixWorld(true);
+    poor.footWorld(foot);
+    const hips = new Vector3().setFromMatrixPosition(poor.group.matrixWorld);
+    expect(foot.z).toBeLessThan(hips.z);
   });
 
   it('puts the strike on the contact tick and the dive at full stretch', () => {
@@ -154,6 +209,20 @@ describe('arcade rig', () => {
     expect(spot.y).toBeLessThan(2.3);
   });
 });
+
+function quaternionAngle(
+  from: { x: number; y: number; z: number; w: number },
+  to: { x: number; y: number; z: number; w: number },
+): number {
+  let dot = from.x * to.x + from.y * to.y + from.z * to.z + from.w * to.w;
+  if (dot < 0) {
+    dot = -dot;
+  }
+  if (dot > 1) {
+    dot = 1;
+  }
+  return 2 * Math.acos(dot);
+}
 
 function figure(facing: 'goal' | 'field') {
   return createMatchPlayer({

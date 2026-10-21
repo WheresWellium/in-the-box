@@ -1,4 +1,4 @@
-import type { ActorLabel, BodySnapshot, DiveZone, KickOutcome } from '@/core';
+import type { ActorLabel, BodySnapshot, DiveZone, KickOutcome, TimingGrade } from '@/core';
 import type { TuningConfig } from '@/data';
 import {
   BoxGeometry,
@@ -36,6 +36,8 @@ export interface ShotPicture {
   reducedMotion: boolean;
   power: number;
   curve: number;
+  /** Poor folds the chest on the strike. Null while the kick is still being aimed. */
+  grade: TimingGrade | null;
 }
 
 export interface KeeperPicture {
@@ -144,7 +146,8 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
       crowd = amount < 0 ? 0 : amount > 1 ? 1 : amount;
     },
     present(frameSeconds: number): void {
-      const dt = frameSeconds > 0.05 ? 0.05 : frameSeconds;
+      const held = frameSeconds <= 0;
+      const dt = held ? 0 : frameSeconds > 0.05 ? 0.05 : frameSeconds;
       frameFlash = Math.max(0, frameFlash - dt / 0.14);
       netRipple = Math.max(0, netRipple - dt / 0.5);
       goal.frame.emissiveIntensity = frameFlash * 1.4;
@@ -158,7 +161,7 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
       keeper.update(dt);
       lineTime += dt;
       const lineTarget = keeperLineOffset(lineTime, keeperDiving, reducedMotion);
-      const lineBlend = reducedMotion ? 1 : 1 - Math.exp(-8 * Math.max(dt, 0.001));
+      const lineBlend = held ? 0 : reducedMotion ? 1 : 1 - Math.exp(-8 * Math.max(dt, 0.001));
       lineNow += (lineTarget - lineNow) * lineBlend;
       keeper.group.position.x += lineNow;
       keeper.group.position.y += keeperHop(lineTime, keeperDiving, reducedMotion);
@@ -182,7 +185,7 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
       const dy = picture.previewY - picture.aimY;
       reticle.ghost.visible = dx * dx + dy * dy > 0.0025;
       reticle.ghost.position.set(dx, dy, -0.02);
-      shooter.aim(picture.aimX, picture.aimY, picture.power, picture.curve);
+      shooter.aim(picture.aimX, picture.aimY, picture.power, picture.curve, picture.grade);
       if (picture.visible) {
         shooter.stride(picture.runUp);
       } else if (picture.runUp > 0) {

@@ -33,6 +33,8 @@ export interface FlightFrame {
   pressure: 0 | 1 | 2 | 3;
   curve: number;
   frameSeconds: number;
+  /** Hit-stop. The camera stays on the frame that met the ball. */
+  held: boolean;
   reducedMotion: boolean;
   pathCount: number;
   pathX: (index: number) => number;
@@ -105,7 +107,11 @@ export function createFlightDressing(
         shoulderX(camera.aspect),
       );
       const dt = input.frameSeconds > 0.05 ? 0.05 : input.frameSeconds;
-      const blend = input.reducedMotion ? 1 : 1 - Math.exp(-4.2 * Math.max(dt, 0.001));
+      const blend = input.held
+        ? 0
+        : input.reducedMotion
+          ? 1
+          : 1 - Math.exp(-4.2 * Math.max(dt, 0.001));
       position.lerp(targetPosition, blend);
       look.lerp(targetLook, blend);
       camera.position.copy(position);

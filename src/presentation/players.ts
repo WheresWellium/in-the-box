@@ -1,4 +1,4 @@
-import type { DiveZone } from '@/core';
+import type { DiveZone, TimingGrade } from '@/core';
 import { GLTFLoader, type GLTFLoaderPlugin } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import {
@@ -35,6 +35,24 @@ export const CLIP_MARKERS = {
   catchAttach: 0.2,
 } as const;
 
+/**
+ * Actor beats. The sim names the marker. The mixer shows that frame.
+ * Shooter: idle, run-up (scrubbed to strikeContact), strike (same source
+ * frame), cheer or frustration, idle.
+ * Keeper: idle, dive or catch (scrubbed to fullStretch or catchAttach),
+ * then an eased landing back to cheer or idle.
+ * A side save stays on the dive that reached the ball. The centre catch
+ * is only the chest claim.
+ */
+const DIVE_RECOVER_S = 0.32;
+
+function blendFor(from: string, wasScrubbing: boolean): number {
+  if (from.startsWith('dive-') || from === 'catch') {
+    return DIVE_RECOVER_S;
+  }
+  return wasScrubbing ? 0.12 : 0.16;
+}
+
 /** Standing height of the packed fox at the file's 0.01 scale, in metres. */
 const FOX_HEIGHT_M = 1.635;
 const KICK_CONTACT_S = 13 / 24;
@@ -67,7 +85,7 @@ export interface MatchPlayer {
     rightZ: number,
   ): void;
   stride(progress: number): void;
-  aim(x: number, y: number, power: number, curve: number): void;
+  aim(x: number, y: number, power: number, curve: number, grade: TimingGrade | null): void;
   dive(zone: DiveZone | null, progress: number, caught: boolean): void;
   tell(side: 'left' | 'centre' | 'right' | null): void;
   react(outcome: 'goal' | 'miss' | 'reset'): void;
@@ -114,7 +132,26 @@ interface FoxBones {
 let template: FoxTemplate | null = null;
 let loading: Promise<void> | null = null;
 let authoredClips: AnimationClip[] | null = null;
+let contactGap = Number.NaN;
 const proceduralClips = new Map<string, AnimationClip[]>();
+
+const HANDOFF_BONES = [
+  'mixamorigHips',
+  'mixamorigRightUpLeg',
+  'mixamorigRightLeg',
+  'mixamorigRightFoot',
+  'mixamorigLeftUpLeg',
+  'mixamorigLeftLeg',
+  'mixamorigLeftFoot',
+] as const;
+
+/** Radians, and hip travel in metres, between the run-up's last frame and the strike's first. */
+export function strikeContactGap(): number {
+  if (!Number.isFinite(contactGap)) {
+    throw new Error('Fox captain clips have not been built');
+  }
+  return contactGap;
+}
 
 /**
  * Mixamo's bone axis is local +Y. The old arcade skeleton pointed down -Y.
@@ -226,6 +263,7 @@ export function createMatchPlayer(options: {
   let aimY = 1.2;
   let power = 0;
   let curve = 0;
+  let strikeGrade: TimingGrade | null = null;
   let tellSide: 'left' | 'centre' | 'right' | null = null;
   let reaction: 'goal' | 'miss' | null = null;
   let reactionTime = 0;
@@ -262,20 +300,29 @@ export function createMatchPlayer(options: {
       }
       scrubTo('run-up', clamped * CLIP_MARKERS.strikeContact);
     },
-    aim(x: number, y: number, nextPower: number, nextCurve: number): void {
+    aim(
+      x: number,
+      y: number,
+      nextPower: number,
+      nextCurve: number,
+      grade: TimingGrade | null,
+    ): void {
       aimX = x;
       aimY = y;
       power = nextPower;
       curve = nextCurve;
+      strikeGrade = grade;
     },
     dive(zone: DiveZone | null, progress: number, caught: boolean): void {
-      if (caught) {
+      const central = zone === 'low-centre' || zone === 'high-centre';
+      if (caught && (zone === null || central)) {
         scrubTo('catch', CLIP_MARKERS.catchAttach);
         return;
       }
       if (zone) {
         reaction = null;
-        const shaped = smoothStep(clamp01(progress));
+        const clamped = clamp01(progress);
+        const shaped = caught && clamped > 0.85 ? 1 : smoothStep(clamped);
         scrubTo(`dive-${zone}`, shaped * CLIP_MARKERS.fullStretch);
         return;
       }
@@ -355,7 +402,14 @@ export function createMatchPlayer(options: {
           clip === 'run-up'
             ? clamp01((scrub ?? 0) / CLIP_MARKERS.strikeContact)
             : 1 - clamp01((actions.get('strike')?.time ?? 0) / 0.45) * 0.55;
-        poseStrike(model, torsoHome, weight, aimX, aimY);
+        poseStrike(
+          model,
+          torsoHome,
+          weight,
+          aimX,
+          aimY,
+          strikeGrade === 'poor' && clip === 'strike',
+        );
       } else if (!reaching) {
         applyLayers(bones.chest, aimX, aimY, power, curve, tellSide);
       }
@@ -409,7 +463,7 @@ export function createMatchPlayer(options: {
       }
     }
     if (clip !== '' && clip !== name) {
-      inertia.noteSwitch(wasScrubbing ? 0.12 : 0.16);
+      inertia.noteSwitch(blendFor(clip, wasScrubbing));
     }
     next.reset();
     next.setLoop(loop ? LoopRepeat : LoopOnce, loop ? Infinity : 1);
@@ -428,7 +482,8 @@ export function createMatchPlayer(options: {
       return;
     }
     if (clip !== name) {
-      if (scrub === null && clip !== '' && time <= 0.05) {
+      const softEntry = scrub === null && time <= 0.05;
+      if (clip !== '' && softEntry) {
         inertia.noteSwitch(0.12);
       }
       for (const [key, action] of actions) {
@@ -495,9 +550,6 @@ export function createMatchPlayer(options: {
   }
 
   function plantGoal(): number {
-    if (clip === 'strike-stumble' || clip === 'strike-early') {
-      return 0;
-    }
     if (clip === 'run-up' && (scrub ?? 0) >= CLIP_MARKERS.strikeContact * 0.35) {
       return 1;
     }
@@ -779,6 +831,7 @@ function buildAuthored(fox: FoxTemplate): AnimationClip[] {
   const strikeTimes = sliceTimes(fox.kick, KICK_CONTACT_S, KICK_FOLLOW_S);
   const strikeSamples = sampleBones(probe, fox.kick, strikeTimes, facing);
   lockHips(strikeSamples, idleHips, idleHips.y);
+  contactGap = measureHandoff(runSamples, strikeSamples);
   const strike = clipFrom(
     'strike',
     retimed(strikeTimes, KICK_CONTACT_S, KICK_FOLLOW_S, KICK_FOLLOW_S - KICK_CONTACT_S),
@@ -788,7 +841,6 @@ function buildAuthored(fox: FoxTemplate): AnimationClip[] {
   const standing = sampleBones(probe, fox.kick, [0], facing);
   lockHips(standing, idleHips, idleHips.y);
   const idle = holdClip('idle', standing, 1.6);
-  const getUp = holdClip('get-up', standing, 0.4);
 
   const cheerTimes = sliceTimes(fox.wave, WAVE_START_S, WAVE_END_S);
   const cheerSamples = sampleBones(probe, fox.wave, cheerTimes, facing);
@@ -798,7 +850,45 @@ function buildAuthored(fox: FoxTemplate): AnimationClip[] {
     retimed(cheerTimes, WAVE_START_S, WAVE_END_S, WAVE_END_S - WAVE_START_S),
     cheerSamples,
   );
-  return [idle, runUp, strike, cheer, getUp];
+  return [idle, runUp, strike, cheer];
+}
+
+function measureHandoff(run: Map<string, TrackSamples>, strike: Map<string, TrackSamples>): number {
+  let worst = 0;
+  for (const name of HANDOFF_BONES) {
+    const left = run.get(name);
+    const right = strike.get(name);
+    if (!left || !right) {
+      throw new Error(`Fox captain clip is missing ${name}`);
+    }
+    worst = Math.max(worst, quaternionGap(left.quaternion, right.quaternion));
+  }
+  const hips = run.get('mixamorigHips');
+  const next = strike.get('mixamorigHips');
+  if (!hips || !next) {
+    throw new Error('Fox captain clip is missing the hips');
+  }
+  const last = hips.position.length / 3 - 1;
+  const dx = (hips.position[last * 3] ?? 0) - (next.position[0] ?? 0);
+  const dy = (hips.position[last * 3 + 1] ?? 0) - (next.position[1] ?? 0);
+  const dz = (hips.position[last * 3 + 2] ?? 0) - (next.position[2] ?? 0);
+  return Math.max(worst, Math.hypot(dx, dy, dz) * 0.01);
+}
+
+function quaternionGap(from: readonly number[], to: readonly number[]): number {
+  const index = from.length - 4;
+  let dot =
+    (from[index] ?? 0) * (to[0] ?? 0) +
+    (from[index + 1] ?? 0) * (to[1] ?? 0) +
+    (from[index + 2] ?? 0) * (to[2] ?? 0) +
+    (from[index + 3] ?? 0) * (to[3] ?? 0);
+  if (dot < 0) {
+    dot = -dot;
+  }
+  if (dot > 1) {
+    dot = 1;
+  }
+  return 2 * Math.acos(dot);
 }
 
 /**
@@ -1333,8 +1423,9 @@ function poseStrike(
   weight: number,
   aimX: number,
   aimY: number,
+  poor: boolean,
 ): void {
-  const pitch = clampRange((1.15 - aimY) * 0.06, -0.1, 0.16) * weight;
+  const pitch = (clampRange((1.15 - aimY) * 0.06, -0.1, 0.16) + (poor ? 0.16 : 0)) * weight;
   const yaw = clampRange(aimX * 0.04, -0.2, 0.2) * weight;
   bendBone(model, home, 'mixamorigSpine2', axisX, pitch);
   bendBone(model, home, 'mixamorigSpine2', axisY, yaw);

@@ -61,6 +61,7 @@ export function assembleSlice(
         shot.actions.curveAxis = 0;
         shot.actions.release = false;
         shot.actions.settleSkip = false;
+        shot.actions.replayHold = false;
       },
     },
     shot.actions,

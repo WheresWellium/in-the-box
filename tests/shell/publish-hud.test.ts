@@ -97,6 +97,9 @@ describe('shootout board', () => {
     expect(coachCopy({ ...quiet, privateAim: true })).toBe('Keeper, look away. Aim, then release.');
     expect(coachCopy({ ...quiet, live: false })).toBe('');
     expect(coachCopy({ ...quiet, winner: true })).toBe('');
+    expect(coachCopy({ ...quiet, replaying: true, live: false })).toBe(
+      'Replay. Press anything to skip.',
+    );
   });
 
   it('lists web keybinds for both shooting and keeping', () => {

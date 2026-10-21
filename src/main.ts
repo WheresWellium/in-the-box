@@ -204,12 +204,15 @@ async function boot(): Promise<void> {
   };
   const resultHost = document.querySelector('#result');
   const again = (): void => {
+    replay.stop();
+    replayLeft = 0;
     shootout.rematch();
     stingers.whistle();
   };
   const scoreboard =
     !watching && scoreHost instanceof HTMLElement ? bindScoreboard(scoreHost) : null;
-  const result = !watching && resultHost instanceof HTMLElement ? bindResult(resultHost, again) : null;
+  const result =
+    !watching && resultHost instanceof HTMLElement ? bindResult(resultHost, again) : null;
   if (hotSeat && scoreHost instanceof HTMLElement) {
     const names = scoreHost.querySelectorAll('.side-name');
     names.item(0).textContent = 'P1';
@@ -386,6 +389,7 @@ async function boot(): Promise<void> {
         reducedMotion,
         power: aim.power,
         curve: aim.curve,
+        grade: aim.timingGrade,
       });
       const hands = keeper.view();
       match.setKeeper({
@@ -438,6 +442,7 @@ async function boot(): Promise<void> {
           privateAim: hotSeat && aim.phase === 'aiming' && board.live,
           live: !watching && board.live && !replay.playing(),
           winner: board.winner !== null,
+          replaying: replay.playing(),
         }),
       );
       const placed = board.live && aim.phase === 'aiming';
@@ -522,6 +527,7 @@ async function boot(): Promise<void> {
             reducedMotion,
             power: played.power,
             curve: played.shotCurve,
+            grade: null,
           });
           match.setKeeper({
             leftX: played.leftX,
@@ -550,7 +556,8 @@ async function boot(): Promise<void> {
         } else {
           stepper.setPlaybackScale(1);
         }
-        match.present(frameSeconds);
+        const pictureHeld = advance.frozen && !replay.playing();
+        match.present(pictureHeld ? 0 : frameSeconds);
         const phase = played
           ? played.committed
             ? 'run-up'
@@ -568,7 +575,8 @@ async function boot(): Promise<void> {
           power: played ? played.power : aim.power,
           pressure: board.pressure,
           curve: played ? played.curve : view.curve,
-          frameSeconds,
+          frameSeconds: pictureHeld ? 0 : frameSeconds,
+          held: pictureHeld,
           reducedMotion,
           pathCount: view.pathCount,
           pathX,

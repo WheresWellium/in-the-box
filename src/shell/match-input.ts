@@ -31,7 +31,11 @@ export function bindMatchInput(
     offerKeeper();
   });
   window.addEventListener('pointerdown', () => {
-    if (!gate.live && !gate.replaying) {
+    if (gate.replaying) {
+      skipReplay();
+      return;
+    }
+    if (!gate.live) {
       actions.settleSkip = true;
     }
   });
@@ -43,6 +47,14 @@ export function bindMatchInput(
   });
   return {
     poll(): void {
+      if (gate.replaying) {
+        const pads = navigator.getGamepads();
+        const pad = pads[0] ?? null;
+        if (pad?.buttons.some((button) => button.pressed)) {
+          skipReplay();
+        }
+        return;
+      }
       if (gate.humanShoots || !gate.live) {
         committed = false;
       } else {
@@ -50,7 +62,7 @@ export function bindMatchInput(
       }
       const pads = navigator.getGamepads();
       const pad = pads[0] ?? null;
-      if (!pad || gate.replaying) {
+      if (!pad) {
         return;
       }
       const stickX = pad.axes[0] ?? 0;

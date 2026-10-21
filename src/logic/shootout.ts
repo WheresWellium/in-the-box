@@ -1,4 +1,13 @@
-import type { KickOutcome, PressureLevel, ShotActions, ShotResult, Side, System } from '@/core';
+import {
+  SIM_HZ,
+  type KickOutcome,
+  type PressureLevel,
+  type ShotActions,
+  type ShotResult,
+  type Side,
+  type System,
+  type TickContext,
+} from '@/core';
 import type { TuningConfig } from '@/data';
 
 import { applyKick, openingLine, type KickMark, type ShootoutLine } from './shootout-rules';
@@ -60,6 +69,7 @@ export function createShootout(
 ): Shootout {
   const kicksPerSide = tuning.rules.kicksPerSide;
   const suddenDeathCap = tuning.rules.suddenDeathCap;
+  const replayTicks = Math.max(1, Math.round(tuning.juice.replayMinS * SIM_HZ));
   let engaged = true;
   let practice = false;
   let listening = false;
@@ -87,6 +97,9 @@ export function createShootout(
       pending = null;
       replayHold = false;
       replayDone = false;
+      if (actions) {
+        actions.replayHold = false;
+      }
       beat = 0;
       settling = false;
       restart = true;
@@ -132,11 +145,23 @@ export function createShootout(
         return;
       }
       if (replayHold) {
-        if (!replayDone) {
+        beat += 1;
+        let skipped = false;
+        if (actions?.settleSkip === true) {
+          actions.settleSkip = false;
+          skipped = true;
+        }
+        if (!replayDone && !skipped && beat < replayTicks) {
           return;
         }
         replayHold = false;
         replayDone = false;
+        beat = 0;
+        settling = false;
+        if (actions) {
+          actions.replayHold = false;
+        }
+        context.events.publish({ type: 'ReplayFinished' });
         beginNext();
         return;
       }
@@ -159,7 +184,12 @@ export function createShootout(
       const result = pending;
       pending = null;
       call = result.outcome;
+      const decisive = line.decisive;
       if (practice) {
+        if (result.spectacular || decisive) {
+          startReplay(context, decisive);
+          return;
+        }
         beat = 1;
         settling = true;
         return;
@@ -186,10 +216,25 @@ export function createShootout(
           suddenDeath: line.suddenDeath,
         });
       }
+      if (result.spectacular || decisive) {
+        startReplay(context, decisive);
+        return;
+      }
       beat = 1;
       settling = true;
     },
   };
+
+  function startReplay(context: TickContext, decisiveKick: boolean): void {
+    replayHold = true;
+    replayDone = false;
+    beat = 0;
+    settling = true;
+    if (actions) {
+      actions.replayHold = true;
+    }
+    context.events.publish({ type: 'ReplayRequested', decisive: decisiveKick });
+  }
 
   function beginNext(): void {
     reset.parkBall();
