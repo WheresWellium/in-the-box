@@ -89,7 +89,7 @@ export interface MatchPlayer {
   dive(zone: DiveZone | null, progress: number, caught: boolean): void;
   tell(side: 'left' | 'centre' | 'right' | null): void;
   react(outcome: 'goal' | 'miss' | 'reset'): void;
-  followThrough(): void;
+  followThrough(seconds: number): void;
   update(seconds: number): void;
   handWorld(side: 'L' | 'R', out: Vector3): void;
   footWorld(out: Vector3): void;
@@ -366,11 +366,13 @@ export function createMatchPlayer(options: {
       reactionTime = 0;
       play(outcome === 'goal' ? 'cheer' : 'frustration', false);
     },
-    followThrough(): void {
-      if (clip === 'strike' || clip === 'cheer' || clip === 'frustration') {
+    followThrough(seconds: number): void {
+      if (clip === 'cheer' || clip === 'frustration') {
         return;
       }
-      play('strike', false);
+      const clipDuration = KICK_FOLLOW_S - KICK_CONTACT_S;
+      const time = seconds < 0 ? 0 : seconds > clipDuration ? clipDuration : seconds;
+      scrubTo('strike', time);
     },
     update(seconds: number): void {
       if (reaction) {

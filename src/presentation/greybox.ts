@@ -36,6 +36,8 @@ export interface ShotPicture {
   reducedMotion: boolean;
   power: number;
   curve: number;
+  /** Seconds since contact. The strike clip is scrubbed to this, not free-run. */
+  strikeS: number;
   /** Poor folds the chest on the strike. Null while the kick is still being aimed. */
   grade: TimingGrade | null;
 }
@@ -189,7 +191,7 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
       if (picture.visible) {
         shooter.stride(picture.runUp);
       } else if (picture.runUp > 0) {
-        shooter.followThrough();
+        shooter.followThrough(picture.strikeS);
       } else {
         shooter.stride(0);
       }

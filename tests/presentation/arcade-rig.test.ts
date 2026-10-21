@@ -25,19 +25,21 @@ describe('arcade rig', () => {
     expect(strikeContactGap()).toBeLessThan(0.02);
   });
 
-  it('holds the contact pose while the clock is stopped, then follows through', () => {
+  it('holds the contact pose until the strike clock moves', () => {
     const player = figure('goal');
     player.stride(1);
     player.update(0);
-    player.followThrough();
+    player.followThrough(0);
     player.update(0);
     const foot = new Vector3();
     player.footWorld(foot);
     const held = foot.clone();
-    player.update(0);
+    player.followThrough(0);
+    player.update(1 / 60);
     player.footWorld(foot);
     expect(foot.distanceTo(held)).toBeLessThan(0.001);
-    player.update(0.05);
+    player.followThrough(0.05);
+    player.update(0);
     player.footWorld(foot);
     expect(foot.distanceTo(held)).toBeGreaterThan(0.002);
   });
@@ -49,12 +51,10 @@ describe('arcade rig', () => {
     poor.aim(0, 1.2, 0.8, 0, 'poor');
     placed.stride(1);
     poor.stride(1);
-    placed.followThrough();
-    poor.followThrough();
-    for (let tick = 0; tick < 12; tick += 1) {
-      placed.update(1 / 60);
-      poor.update(1 / 60);
-    }
+    placed.followThrough(0.2);
+    poor.followThrough(0.2);
+    placed.update(0);
+    poor.update(0);
     const placedChest = placed.group.getObjectByName('mixamorigSpine2');
     const poorChest = poor.group.getObjectByName('mixamorigSpine2');
     if (!placedChest || !poorChest) {
@@ -160,7 +160,7 @@ describe('arcade rig', () => {
       shooter.update(1 / 60);
       shooter.stride(1);
       shooter.update(1 / 60);
-      shooter.followThrough();
+      shooter.followThrough(0.1);
       keeper.dive(turn % 2 === 0 ? 'high-left' : 'low-right', 1, false);
       keeper.update(1 / 60);
       shooter.react(turn % 2 === 0 ? 'goal' : 'miss');

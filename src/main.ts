@@ -389,6 +389,8 @@ async function boot(): Promise<void> {
         reducedMotion,
         power: aim.power,
         curve: aim.curve,
+        strikeS:
+          aim.contactTick === null ? 0 : Math.max(0, (simulation.tick - aim.contactTick) / 60),
         grade: aim.timingGrade,
       });
       const hands = keeper.view();
@@ -527,6 +529,7 @@ async function boot(): Promise<void> {
             reducedMotion,
             power: played.power,
             curve: played.shotCurve,
+            strikeS: 0,
             grade: null,
           });
           match.setKeeper({
