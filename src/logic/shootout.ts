@@ -56,6 +56,8 @@ export interface Shootout extends System {
   setPractice(practice: boolean): void;
   rematch(): void;
   finishReplay(): void;
+  /** True when the kick now in flight can end the match. Latched on ShotStarted. */
+  decisiveKick(): boolean;
 }
 
 /**
@@ -81,6 +83,7 @@ export function createShootout(
   let settling = false;
   let line: ShootoutLine = openingLine(kicksPerSide);
   let call: KickOutcome | null = null;
+  let kickWasDecisive = false;
 
   return {
     name: 'shootout-state-machine',
@@ -97,6 +100,7 @@ export function createShootout(
       pending = null;
       replayHold = false;
       replayDone = false;
+      kickWasDecisive = false;
       if (actions) {
         actions.replayHold = false;
       }
@@ -106,6 +110,9 @@ export function createShootout(
     },
     finishReplay(): void {
       replayDone = true;
+    },
+    decisiveKick(): boolean {
+      return kickWasDecisive;
     },
     view(): ShootoutView {
       const open = line.winner === null && !replayHold && !settling;
@@ -130,6 +137,9 @@ export function createShootout(
     update(context): void {
       if (!listening) {
         listening = true;
+        context.events.on('ShotStarted', () => {
+          kickWasDecisive = line.decisive;
+        });
         context.events.on('KickResolved', (event) => {
           if (engaged) {
             pending = event.result;

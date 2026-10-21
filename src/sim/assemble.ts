@@ -42,7 +42,6 @@ export function assembleSlice(
   simulation.register(keeper);
   simulation.register(createBallFlightSystem(tuning));
   simulation.register(createGoalCollisionSystem(tuning));
-  simulation.register(createKickResolver());
   const shootout = createShootout(
     tuning,
     {
@@ -66,6 +65,7 @@ export function assembleSlice(
     },
     shot.actions,
   );
+  simulation.register(createKickResolver({ current: () => shootout.decisiveKick() }));
   simulation.register(shootout);
   return { shot, actions: shot.actions, keeper, cpu, shootout };
 }
