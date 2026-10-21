@@ -247,7 +247,7 @@ export function createMatchPlayer(options: {
 
   const model = cloneSkeleton(fox.model);
   model.scale.multiplyScalar(options.height / FOX_HEIGHT_M);
-  const bones = dressFox(model, options.shadows, options.role);
+  const bones = dressFox(model, options.shadows, options.role, options.shirt);
   const clips = clipsFor(options.height, options.goalWidth, options.goalHeight);
   const mixer = new AnimationMixer(model);
   const actions = new Map(
@@ -424,6 +424,12 @@ export function createMatchPlayer(options: {
         const wave = Math.sin(readyTime * 2.1);
         bendBone(model, torsoHome, 'mixamorigLeftArm', axisZ, 0.22 + wave * 0.07);
         bendBone(model, torsoHome, 'mixamorigRightArm', axisZ, -(0.22 + wave * 0.07));
+        if (tellSide === 'left' || tellSide === 'right') {
+          const hips = model.getObjectByName('mixamorigHips');
+          if (hips) {
+            hips.position.x += tellSide === 'left' ? 2.4 : -2.4;
+          }
+        }
       } else if (options.role === 'shooter' && clip === 'idle') {
         readyTime += seconds;
         const breath = Math.sin(readyTime * 1.85);
@@ -689,13 +695,25 @@ function calmFoxMaterial(material: Material | Material[]): void {
   }
 }
 
-function dressFox(model: Object3D, shadows: boolean, role: 'shooter' | 'keeper'): FoxBones {
+function dressFox(
+  model: Object3D,
+  shadows: boolean,
+  role: 'shooter' | 'keeper',
+  shirt: string,
+): FoxBones {
   const mesh = namedMesh(model);
   mesh.frustumCulled = false;
   mesh.castShadow = shadows;
   mesh.receiveShadow = shadows;
   if (role === 'keeper') {
     tintKeeper(mesh);
+  } else if (isShirt(shirt)) {
+    const source = mesh.material;
+    if (!Array.isArray(source) && source instanceof MeshPhysicalMaterial) {
+      const worn = source.clone();
+      worn.color.set(shirt);
+      mesh.material = worn;
+    }
   }
   return {
     chest: requireBone(model, 'mixamorigSpine2'),
@@ -703,6 +721,10 @@ function dressFox(model: Object3D, shadows: boolean, role: 'shooter' | 'keeper')
     handR: requireBone(model, 'mixamorigRightHand'),
     footR: requireBone(model, 'mixamorigRightFoot'),
   };
+}
+
+function isShirt(value: string): boolean {
+  return /^#[0-9a-fA-F]{6}$/.test(value);
 }
 
 function tintKeeper(mesh: Mesh): void {

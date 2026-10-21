@@ -72,7 +72,11 @@ export interface MatchScene {
   setMood(sudden: boolean): void;
 }
 
-export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchScene {
+export function createMatchScene(
+  tuning: TuningConfig,
+  shadows: boolean,
+  kits: { shooter: string; keeper: string } = { shooter: '#d23a2e', keeper: '#f2c14e' },
+): MatchScene {
   const scene = new Scene();
   scene.fog = new Fog(0x0e1a2b, 28, 70);
   const stadium = buildStadium(shadows);
@@ -88,7 +92,7 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
   const ball = buildBall(tuning, shadows);
   const shooter = createMatchPlayer({
     height: 1.78,
-    shirt: '#d23a2e',
+    shirt: kits.shooter,
     hair: '#2a1c14',
     facing: 'goal',
     role: 'shooter',
@@ -98,7 +102,7 @@ export function createMatchScene(tuning: TuningConfig, shadows: boolean): MatchS
   });
   const keeper = createMatchPlayer({
     height: 1.9,
-    shirt: '#f2c14e',
+    shirt: kits.keeper,
     hair: '#1b2430',
     facing: 'field',
     role: 'keeper',

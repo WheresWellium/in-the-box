@@ -20,6 +20,26 @@ describe('arcade rig', () => {
     await loadFoxCaptain(bytes);
   });
 
+  it('shifts the keeper hips toward a tell and keeps them in the centimetre range', () => {
+    const keeper = figure('field');
+    keeper.update(0);
+    const hips = keeper.group.getObjectByName('mixamorigHips');
+    if (!hips) {
+      throw new Error('Fox captain is missing its hips');
+    }
+    const home = hips.position.x;
+    keeper.tell('left');
+    keeper.update(0);
+    expect(hips.position.x).toBeGreaterThan(home + 1.5);
+    expect(Math.abs(hips.position.x - home)).toBeLessThan(4);
+    keeper.dive('low-left', 1, false);
+    keeper.update(0);
+    const diving = hips.position.x;
+    keeper.tell('right');
+    keeper.update(0);
+    expect(hips.position.x).toBeCloseTo(diving, 3);
+  });
+
   it('meets the strike on the same pose the run-up ends on', () => {
     figure('goal');
     expect(strikeContactGap()).toBeLessThan(0.02);

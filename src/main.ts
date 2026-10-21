@@ -96,7 +96,10 @@ async function boot(): Promise<void> {
   await loadFoxCaptain();
   const playMode = await modeChoice;
   const today = new Date().toISOString().slice(0, 10);
-  const match = createMatchScene(tuning, detailed);
+  const match = createMatchScene(tuning, detailed, {
+    shooter: record.profile.kitPrimary,
+    keeper: record.profile.kitSecondary,
+  });
   const simulation = new Simulation(playMode === 'daily' ? dailySeed(today) : 1);
   simulation.stage(tuning);
   const { shot, actions, keeper, cpu, shootout } = assembleSlice(simulation, tuning);
