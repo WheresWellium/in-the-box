@@ -591,7 +591,7 @@ async function boot(): Promise<void> {
         opponent.textContent = mind.name;
       }
       const humanStrikes = hotSeat ? aim.phase === 'aiming' && board.live : board.humanShoots;
-      inputGate.humanShoots = !watching && humanStrikes;
+      inputGate.humanShoots = !watching && humanStrikes && !actions.coverHold;
       inputGate.live = !watching && board.live;
       inputGate.replaying = replay.playing();
       const keeping = hotSeat

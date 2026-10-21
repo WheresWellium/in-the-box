@@ -96,7 +96,7 @@
 - Consumes: `crowdLift(index, amount, time)`
 - Produces: `cheer` still writes instance matrices. No new export.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Add to `tests/presentation/crowd-lift.test.ts`:
 
@@ -108,21 +108,21 @@ it('lifts a roaring spectator and leaves a quiet stand on the seat', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test**
+- [x] **Step 2: Run the test**
 
 Run: `npx vitest run tests/presentation/crowd-lift.test.ts`
 Expected: PASS if the current function already rises. If the quiet case fails, `crowdLift` regressed. Fix that before Step 3.
 
-- [ ] **Step 3: Hoist the dummy**
+- [x] **Step 3: Hoist the dummy**
 
 In `buildStadium`, next to `let cheering = false`, add `const dummy = new Object3D()`. Delete the `const dummy = new Object3D()` inside `cheer`. The loop keeps using `dummy.position`, `dummy.scale`, `dummy.updateMatrix()`, and `setMatrixAt`.
 
-- [ ] **Step 4: Re-run the test**
+- [x] **Step 4: Re-run the test**
 
 Run: `npx vitest run tests/presentation/crowd-lift.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/presentation/stadium.ts tests/presentation/crowd-lift.test.ts
@@ -145,7 +145,7 @@ git commit -m "Reuse one crowd dummy for the roar."
 - Consumes: `shot.view().contactTick`, `simulation.tick`, `SIM_HZ` (60)
 - Produces: `ShotPicture.strikeS: number`. `followThrough(seconds: number): void` scrubs the strike clip and does not free-run it.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Replace the body of `holds the contact pose while the clock is stopped, then follows through` with:
 
@@ -179,12 +179,12 @@ placed.update(0);
 poor.update(0);
 ```
 
-- [ ] **Step 2: Run the test**
+- [x] **Step 2: Run the test**
 
 Run: `npx vitest run tests/presentation/arcade-rig.test.ts`
 Expected: FAIL because `followThrough` takes no argument, or because `update(1/60)` still moves the foot.
 
-- [ ] **Step 3: Scrub the strike**
+- [x] **Step 3: Scrub the strike**
 
 In `players.ts`, change the interface and the method:
 
@@ -221,12 +221,12 @@ strikeS:
 
 Replay sample path passes `played.strikeS` once Task 3 exists. Until that task, pass `0` on the replay `setShot` so this task compiles.
 
-- [ ] **Step 4: Run the rig tests**
+- [x] **Step 4: Run the rig tests**
 
 Run: `npx vitest run tests/presentation/arcade-rig.test.ts`
 Expected: PASS, including `strikeContactGap()` still under 0.02.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/presentation/players.ts src/presentation/greybox.ts src/main.ts tests/presentation/arcade-rig.test.ts
@@ -248,7 +248,7 @@ git commit -m "Scrub the strike from the contact clock."
 - Consumes: `ShotPicture.strikeS` from Task 2. `SaveData.settings.replays`.
 - Produces: `ReplayShot.strikeS` and `ReplaySample.strikeS`. `createReplayBuffer` copies the number. No second camera.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `tests/presentation/replay-buffer.test.ts`:
 
@@ -318,12 +318,12 @@ describe('replay buffer', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test**
+- [x] **Step 2: Run the test**
 
 Run: `npx vitest run tests/presentation/replay-buffer.test.ts`
 Expected: FAIL because `strikeS` is not on `ReplayShot`.
 
-- [ ] **Step 3: Store and honour the strike time**
+- [x] **Step 3: Store and honour the strike time**
 
 Add `strikeS: number` to `ReplayShot` and `ReplaySample`. Set it in `blankSample` to `0` and in `writeSample` from `shot.strikeS`.
 
@@ -344,12 +344,12 @@ simulation.events.on('ReplayRequested', () => {
 
 `finishReplay` on the same tick as the request lets the next sim step end the hold. Headless tests do not load this listener, so they still drain on the tick budget.
 
-- [ ] **Step 4: Run the test and the shootout suite**
+- [x] **Step 4: Run the test and the shootout suite**
 
 Run: `npx vitest run tests/presentation/replay-buffer.test.ts tests/sim/shootout.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/presentation/replay-buffer.ts src/main.ts tests/presentation/replay-buffer.test.ts
@@ -390,7 +390,7 @@ A goal with `|crossingX| > 2.2` or `crossingY > 1.7` is spectacular. A `post` is
 
 `createKickResolver(source?: DecisiveSource)` reads `source.current()` when it builds the result. A missing source returns false, so existing resolver tests stay stable. `assembleSlice` creates the shootout before it registers the resolver and passes `{ current: () => shootout.decisiveKick() }`. The shootout latches `line.decisive` when it hears `ShotStarted`, because that is the kick in flight. The resolver is order 7 and runs before the shootout's order-8 update, so the latch must already be set. Do not read `view().decisive` at resolve time: by then it can describe the next kick.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```typescript
 import { describe, expect, it } from 'vitest';
@@ -409,12 +409,12 @@ describe('spectacular kicks', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test**
+- [x] **Step 2: Run the test**
 
 Run: `npx vitest run tests/logic/kick-resolver.test.ts`
 Expected: FAIL, `isSpectacular` is not exported.
 
-- [ ] **Step 3: Implement the flag and the latch**
+- [x] **Step 3: Implement the flag and the latch**
 
 ```typescript
 export function isSpectacular(
@@ -440,12 +440,12 @@ Use it in the resolver where `spectacular` is set. `Math.abs` is allowed in `log
 
 Add `decisiveKick(): boolean` on `Shootout`. Latch `kickWasDecisive = line.decisive` in the `ShotStarted` listener registered beside the existing `KickResolved` listener. The resolver reads that latch through `DecisiveSource`. Register the resolver after `createShootout` in `assembleSlice`.
 
-- [ ] **Step 4: Run resolver and shootout tests**
+- [x] **Step 4: Run resolver and shootout tests**
 
 Run: `npx vitest run tests/logic/kick-resolver.test.ts tests/sim/shootout.test.ts tests/logic/shootout-rules.test.ts`
 Expected: PASS. The five-turn test may take longer because more kicks replay. It already drains `settling`.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/logic/kick-resolver.ts src/logic/shootout.ts src/sim/assemble.ts tests/logic/kick-resolver.test.ts
@@ -467,7 +467,7 @@ git commit -m "Flag the kicks that deserve a replay."
 - Consumes: `createMatchPlayer` options `shirt` (already on the options object, currently ignored for the shooter).
 - Produces: while the keeper clip is `idle` and `tellSide` is `'left'` or `'right'`, `mixamorigHips.position.x` differs from the untold pose by at least 1.5 bone units (centimetres under the file scale) and at most 4. The dive path does not apply this shift.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```typescript
 it('shifts the keeper hips toward a tell and keeps them in the centimetre range', () => {
@@ -491,12 +491,12 @@ it('shifts the keeper hips toward a tell and keeps them in the centimetre range'
 });
 ```
 
-- [ ] **Step 2: Run the test**
+- [x] **Step 2: Run the test**
 
 Run: `npx vitest run tests/presentation/arcade-rig.test.ts -t "shifts the keeper"`
 Expected: FAIL. The hips do not move.
 
-- [ ] **Step 3: Shift the hips only while idle**
+- [x] **Step 3: Shift the hips only while idle**
 
 Inside the keeper idle branch of `update`, after the arm wave:
 
@@ -522,12 +522,12 @@ createMatchScene(tuning, shadows, {
 
 Pass the shooter shirt into `createMatchPlayer` instead of the literal `'#d23a2e'`, and the keeper shirt instead of `'#f2c14e'`. `dressFox` takes the shirt string. For the shooter, when the material is a `MeshPhysicalMaterial` and the string matches `/^#[0-9a-fA-F]{6}$/`, set `material.color` to that hex. Keep the keeper's green-shift map from `tintKeeper`. A string that fails the pattern leaves the material colour alone.
 
-- [ ] **Step 4: Run the rig tests**
+- [x] **Step 4: Run the rig tests**
 
 Run: `npx vitest run tests/presentation/arcade-rig.test.ts`
 Expected: PASS. Head and hip bounds tests still pass.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/presentation/players.ts src/presentation/greybox.ts src/main.ts tests/presentation/arcade-rig.test.ts
@@ -570,7 +570,7 @@ export function handoffCopy(step: 'hide' | 'keeper'): string;
 `hide` returns `Keeper, look away. The kick is locked.`
 `keeper` returns `Dive now, or wait for the run-up.`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 In `tests/sim/shot-model.test.ts`, add:
 
@@ -616,12 +616,12 @@ describe('hot-seat hand-off', () => {
 });
 ```
 
-- [ ] **Step 2: Run the tests**
+- [x] **Step 2: Run the tests**
 
 Run: `npx vitest run tests/sim/shot-model.test.ts tests/shell/handoff.test.ts`
 Expected: FAIL. `coverHold` is missing. `handoffCopy` is missing.
 
-- [ ] **Step 3: Hold the kick, then show the card**
+- [x] **Step 3: Hold the kick, then show the card**
 
 Add `coverHold: boolean` to `ShotActions` and `createShotActions` (`false`). Also set it `false` in `assemble.ts` `prepare`, next to `replayHold`.
 
@@ -668,12 +668,12 @@ In `main.ts`, only when `hotSeat`:
 
 Coach: while `coverHold` and the card is on `hide`, the coach line is `handoffCopy('hide')`. On `keeper`, it is `handoffCopy('keeper')`.
 
-- [ ] **Step 4: Run the tests**
+- [x] **Step 4: Run the tests**
 
 Run: `npx vitest run tests/sim/shot-model.test.ts tests/shell/handoff.test.ts tests/sim/shootout.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/core/shot-actions.ts src/sim/shot-model.ts src/sim/assemble.ts src/shell/handoff.ts src/shell/index.ts index.html src/shell/shell.css src/main.ts tests/sim/shot-model.test.ts tests/shell/handoff.test.ts
@@ -705,7 +705,7 @@ export function chooseOpponent(dialog: HTMLDialogElement): Promise<PersonalityId
 
 `chooseOpponent` resolves `dialog.returnValue` when it is a personality id, otherwise `'rookie'`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```typescript
 import { describe, expect, it } from 'vitest';
@@ -719,12 +719,12 @@ describe('opponent picker', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test**
+- [x] **Step 2: Run the test**
 
 Run: `npx vitest run tests/shell/opponents.test.ts`
 Expected: FAIL
 
-- [ ] **Step 3: Wire the picker and the keeper**
+- [x] **Step 3: Wire the picker and the keeper**
 
 `opponentChoices` maps `PERSONALITY_IDS` through the profile table. `chooseOpponent` mirrors `chooseMode`: `showModal`, resolve on `close`.
 
@@ -762,12 +762,12 @@ if (practice) {
 
 Remove `pinIdle` from the practice branch. A repeat daily still calls `setPractice(true)` and still assigns `dailyPersonality(today)`. The score stays 0 because `setPractice` skips `applyKick`. The keeper dives.
 
-- [ ] **Step 4: Run the tests**
+- [x] **Step 4: Run the tests**
 
 Run: `npx vitest run tests/shell/opponents.test.ts tests/sim/cpu-brain.test.ts tests/sim/shootout.test.ts`
 Expected: PASS. `pinIdle` unit test still passes. The practice shootout test still expects score 0.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/shell/opponents.ts src/shell/index.ts index.html src/main.ts tests/shell/opponents.test.ts
@@ -799,7 +799,7 @@ export function dailyShare(marks: readonly KickMark[]): string;
 
 `bindResult` gains an optional third argument `share: (() => void) | null`. When non-null, the result card shows a button labelled `Copy today's kicks`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 In `tests/logic/daily-seed.test.ts`:
 
@@ -810,12 +810,12 @@ it('draws a daily line the player can paste', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test**
+- [x] **Step 2: Run the test**
 
 Run: `npx vitest run tests/logic/daily-seed.test.ts`
 Expected: FAIL
 
-- [ ] **Step 3: Write the line, the stats, and the button**
+- [x] **Step 3: Write the line, the stats, and the button**
 
 Implement `dailyShare` with a switch on the mark and a `never` default.
 
@@ -852,12 +852,12 @@ saveStore.save(record);
 
 Result card: when `playMode === 'daily'` and the match is not a repeat, pass a share callback that writes `dailyShare(shootout.view().marksA)` with `navigator.clipboard.writeText`. If clipboard rejects, set the button text to the share string so it can be selected.
 
-- [ ] **Step 4: Run the tests**
+- [x] **Step 4: Run the tests**
 
 Run: `npx vitest run tests/logic/daily-seed.test.ts tests/shell/publish-hud.test.ts tests/platform/save-store.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/logic/daily-seed.ts src/shell/result-screen.ts src/main.ts tests/logic/daily-seed.test.ts
@@ -897,7 +897,7 @@ export function bindSettings(
 
 `Stingers` gains `setVolumes(master: number, sfx: number, crowd: number): void`. Gains are `master * bus`, clamped 0 to 1.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```typescript
 import { describe, expect, it } from 'vitest';
@@ -915,12 +915,12 @@ describe('settings summary', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test**
+- [x] **Step 2: Run the test**
 
 Run: `npx vitest run tests/shell/settings-screen.test.ts`
 Expected: FAIL
 
-- [ ] **Step 3: Build the dialog and apply the flags**
+- [x] **Step 3: Build the dialog and apply the flags**
 
 `bindSettings` reads the dialog's form fields: range inputs for the six volumes, select for quality and colourblind, checkboxes for reduced motion, replays, assist arrows, timing assist, and left-handed, a range for text scale 1 to 1.5. Submit writes a new `SaveData` through `onSave` and closes the dialog. Esc cancels without writing.
 
@@ -957,12 +957,12 @@ Expected: FAIL
 
 `setVolumes` stores the three numbers and multiplies the crowd gain and each one-shot gain. One-shots already pick a gain argument; multiply by `master * sfx` at the point they connect. Crowd uses `master * crowd`.
 
-- [ ] **Step 4: Run the test**
+- [x] **Step 4: Run the test**
 
 Run: `npx vitest run tests/shell/settings-screen.test.ts tests/shell/publish-hud.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/shell/settings-screen.ts src/shell/index.ts src/shell/shell.css index.html src/presentation/stingers.ts src/main.ts tests/shell/settings-screen.test.ts
@@ -997,7 +997,7 @@ export function feedbackCopy(input: {
 
 Format: `Good · power 62 · curve left · goal`. Power is `Math.round(power * 100)`. Curve words: `left` if curve < -0.15, `right` if curve > 0.15, otherwise `straight`. A null grade reads `No grade`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```typescript
 import { describe, expect, it } from 'vitest';
@@ -1025,21 +1025,21 @@ describe('practice feedback', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test**
+- [x] **Step 2: Run the test**
 
 Run: `npx vitest run tests/shell/feedback-card.test.ts`
 Expected: FAIL
 
-- [ ] **Step 3: Show the card only in practice**
+- [x] **Step 3: Show the card only in practice**
 
 Implement `feedbackCopy` with switches and `never` defaults. Add `<p id="feedback" hidden></p>` under the coach. On `KickResolved`, when `practice` is true, set the text and unhide it. Hide it when `shot.view().phase` returns to `aiming` after the replay or the result beat. Do not show it in quick, daily, or hot-seat.
 
-- [ ] **Step 4: Run the test**
+- [x] **Step 4: Run the test**
 
 Run: `npx vitest run tests/shell/feedback-card.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/shell/feedback-card.ts src/shell/index.ts index.html src/main.ts tests/shell/feedback-card.test.ts
@@ -1077,7 +1077,7 @@ export function createTelemetryLog(limit: number): {
 
 `record` drops the event when `enabled` is false. The ring keeps at most `limit` events. `entries()` is oldest first.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```typescript
 import { describe, expect, it } from 'vitest';
@@ -1096,12 +1096,12 @@ describe('telemetry log', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test**
+- [x] **Step 2: Run the test**
 
 Run: `npx vitest run tests/platform/telemetry.test.ts`
 Expected: FAIL
 
-- [ ] **Step 3: Record consent-gated events and rewrite the status table**
+- [x] **Step 3: Record consent-gated events and rewrite the status table**
 
 Implement the ring with a fixed array. No network call. `main` records `session-start` at boot, `kick` on `KickResolved`, `rematch` inside `again`, and `decided` on `ShootoutDecided`, each with `enabled: record.consent.telemetry`.
 
@@ -1117,12 +1117,12 @@ Replace the S8–S12 rows in `docs/SLICE_STATUS.md` only after the tests in this
 
 Leave B.15's playtest rows as not measured. Do not mark the gate open.
 
-- [ ] **Step 4: Run the full suite**
+- [x] **Step 4: Run the full suite**
 
 Run: `npx vitest run && npx tsc --noEmit && npx eslint src tests`
 Expected: PASS. Fix new lint before the commit. Do not weaken a layer ban to get there.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/platform/telemetry.ts src/platform/index.ts src/main.ts tests/platform/telemetry.test.ts docs/SLICE_STATUS.md
