@@ -34,4 +34,5 @@ export { chooseMode, modeDetail, modeLabel, parseMode } from './modes';
 export { handoffCopy, type HandoffStep } from './handoff';
 export { chooseOpponent, opponentChoices } from './opponents';
 export { bindSettings, settingsSummary } from './settings-screen';
+export { feedbackCopy } from './feedback-card';
 export { bindResult, resultCopy, type ResultLine } from './result-screen';

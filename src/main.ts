@@ -50,6 +50,7 @@ import {
   chooseOpponent,
   coachCopy,
   bindSettings,
+  feedbackCopy,
   handoffCopy,
   hideGate,
   showGate,
@@ -183,6 +184,18 @@ async function boot(): Promise<void> {
     answerKick(event.result.outcome, reducedMotion, stingers, (seconds) => {
       roarLeft = seconds;
     });
+    if (practice && !watching) {
+      const feedback = document.querySelector('#feedback');
+      if (feedback instanceof HTMLElement) {
+        feedback.hidden = false;
+        feedback.textContent = feedbackCopy({
+          grade: shot.view().timingGrade,
+          power: shot.view().power,
+          curve: shot.view().curve,
+          outcome: event.result.outcome,
+        });
+      }
+    }
     if (watching || practice) {
       return;
     }
@@ -585,6 +598,10 @@ async function boot(): Promise<void> {
           const partner = board.next === 'B' ? 'Player 1' : 'Player 2';
           prompt = keeperWindow ? `${partner} keeps` : `${striker} shoots`;
         }
+      }
+      const feedback = document.querySelector('#feedback');
+      if (feedback instanceof HTMLElement && aim.phase === 'aiming') {
+        feedback.hidden = true;
       }
       scoreboard?.render(prompt === undefined ? board : { ...board, prompt });
       result?.render(board.winner);

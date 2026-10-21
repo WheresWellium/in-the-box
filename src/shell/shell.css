@@ -415,6 +415,7 @@ body {
 #rematch[hidden],
 #scoreboard[hidden],
 #coach[hidden],
+#feedback[hidden],
 #help[hidden],
 #result[hidden] {
   display: none;
@@ -456,6 +457,21 @@ body {
   letter-spacing: 0.04em;
   text-align: center;
   color: #f4efe4;
+  text-shadow: 0 2px 0 rgb(8 16 28 / 70%);
+}
+
+#feedback {
+  position: absolute;
+  left: 50%;
+  bottom: 92px;
+  z-index: 2;
+  margin: 0;
+  width: min(520px, calc(100% - 28px));
+  transform: translateX(-50%);
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--gold);
   text-shadow: 0 2px 0 rgb(8 16 28 / 70%);
 }
 
