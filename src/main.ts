@@ -49,6 +49,7 @@ import {
   chooseMode,
   chooseOpponent,
   coachCopy,
+  bindSettings,
   handoffCopy,
   hideGate,
   showGate,
@@ -145,7 +146,9 @@ async function boot(): Promise<void> {
     tuning.ball.radiusM,
     tuning.shot.spotDistanceM,
   );
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let reducedMotion =
+    record.settings.reducedMotion ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const meterHost = document.querySelector('#meters');
   const opponent = document.querySelector('#opponent');
   const tally = document.querySelector('#tally');
@@ -232,6 +235,40 @@ async function boot(): Promise<void> {
   });
   const inputGate = { humanShoots: true, live: true, replaying: false };
   const stingers = createStingers();
+  const applySettings = (): void => {
+    reducedMotion =
+      record.settings.reducedMotion ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    stingers.setVolumes(
+      record.settings.volumes.master,
+      record.settings.volumes.sfx,
+      record.settings.volumes.crowd,
+    );
+    if (record.settings.colourblind === 'off') {
+      delete document.documentElement.dataset['palette'];
+    } else {
+      document.documentElement.dataset['palette'] = record.settings.colourblind;
+    }
+    document.documentElement.style.setProperty('--text-scale', String(record.settings.textScale));
+    const pad = document.querySelector('#dive-pad');
+    if (pad instanceof HTMLElement) {
+      pad.classList.toggle('pad-left', record.settings.leftHanded);
+    }
+  };
+  applySettings();
+  const settingsDialog = document.querySelector('#settings');
+  const settingsScreen =
+    settingsDialog instanceof HTMLDialogElement
+      ? bindSettings(settingsDialog, record, (next) => {
+          record.settings = next.settings;
+          record.profile = next.profile;
+          saveStore.save(record);
+          applySettings();
+        })
+      : null;
+  document.querySelector('#mode-settings')?.addEventListener('click', () => {
+    settingsScreen?.open();
+  });
   const replay = createReplayBuffer();
   let replayLeft = 0;
   let roarLeft = 0;
@@ -571,21 +608,24 @@ async function boot(): Promise<void> {
           }
         }
       }
-      coach?.render(
-        handoff
-          ? handoffCopy(handoff)
-          : coachCopy({
-          placing: aim.placing,
-          phase: aim.phase,
-          power: aim.power,
-          keeper: keeping,
-          cover: keeperWindow,
-          privateAim: hotSeat && aim.phase === 'aiming' && board.live,
-          live: !watching && board.live && !replay.playing(),
-          winner: board.winner !== null,
-          replaying: replay.playing(),
-        }),
-      );
+      const coachLine = handoff
+        ? handoffCopy(handoff)
+        : coachCopy({
+            placing: aim.placing,
+            phase: aim.phase,
+            power: aim.power,
+            keeper: keeping,
+            cover: keeperWindow,
+            privateAim: hotSeat && aim.phase === 'aiming' && board.live,
+            live: !watching && board.live && !replay.playing(),
+            winner: board.winner !== null,
+            replaying: replay.playing(),
+          });
+      const told =
+        !handoff && record.settings.assistArrows && mind.tell
+          ? `${coachLine} Tell: ${mind.tell}.`.trim()
+          : coachLine;
+      coach?.render(told);
       const placed = board.live && aim.phase === 'aiming';
       if (placed) {
         if (!whistled) {
@@ -631,8 +671,12 @@ async function boot(): Promise<void> {
         curve: aim.curve,
         markerOffsetMs: aim.markerOffsetMs,
         halfSpanMs: tuning.shot.timingHalfSpanMs,
-        perfectWindowMs: tuning.shot.perfectWindowMs,
-        goodWindowMs: tuning.shot.goodWindowMs,
+        perfectWindowMs: record.settings.timingAssist
+          ? tuning.assist.perfectWindowMs
+          : tuning.shot.perfectWindowMs,
+        goodWindowMs: record.settings.timingAssist
+          ? tuning.assist.goodWindowMs
+          : tuning.shot.goodWindowMs,
         overPowerStart: tuning.shot.overPowerStart,
         grade: aim.timingGrade,
         timerRemainingS: aim.timerRemainingS,
@@ -773,15 +817,28 @@ async function boot(): Promise<void> {
       loop.setSuspended(false);
     },
   });
-  window.addEventListener('keydown', (event) => {
-    if (event.code !== 'Escape' || watching || !inputGate.live || lesson?.open) {
-      return;
-    }
-    paused = !paused;
+  const setPaused = (next: boolean): void => {
+    paused = next;
     syncPause();
     if (pauseEl instanceof HTMLElement) {
       pauseEl.hidden = !paused;
     }
+  };
+  document.querySelector('#pause-resume')?.addEventListener('click', () => {
+    setPaused(false);
+  });
+  document.querySelector('#pause-settings')?.addEventListener('click', () => {
+    settingsScreen?.open();
+  });
+  document.querySelector('#pause-rematch')?.addEventListener('click', () => {
+    setPaused(false);
+    again();
+  });
+  window.addEventListener('keydown', (event) => {
+    if (event.code !== 'Escape' || watching || !inputGate.live || lesson?.open) {
+      return;
+    }
+    setPaused(!paused);
     event.preventDefault();
   });
   loop.start();

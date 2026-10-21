@@ -19,6 +19,20 @@ export interface Stingers {
   /** A quiet pulse while the kick can decide the shootout. */
   heartbeat(on: boolean): void;
   bed(pressure: number, moment: CrowdMoment): void;
+  setVolumes(master: number, sfx: number, crowd: number): void;
+}
+
+let sfxScale = 1;
+let crowdScale = 1;
+
+function unit(value: number): number {
+  if (value < 0) {
+    return 0;
+  }
+  if (value > 1) {
+    return 1;
+  }
+  return value;
 }
 
 export function createStingers(): Stingers {
@@ -56,7 +70,7 @@ export function createStingers(): Stingers {
       filter.type = 'lowpass';
       filter.frequency.value = 420;
       crowdGain = live.createGain();
-      crowdGain.gain.value = 0.02;
+      crowdGain.gain.value = 0.02 * crowdScale;
       murmur.connect(filter);
       filter.connect(crowdGain);
       crowdGain.connect(live.destination);
@@ -135,8 +149,12 @@ export function createStingers(): Stingers {
       if (!crowdGain || !context) {
         return;
       }
-      const level = crowdLevel(pressure, moment);
+      const level = crowdLevel(pressure, moment) * crowdScale;
       crowdGain.gain.setTargetAtTime(level, context.currentTime, 0.12);
+    },
+    setVolumes(master: number, sfx: number, crowd: number): void {
+      sfxScale = unit(master) * unit(sfx);
+      crowdScale = unit(master) * unit(crowd);
     },
   };
 }
@@ -173,7 +191,7 @@ function sweep(
   oscillator.type = 'sine';
   oscillator.frequency.setValueAtTime(from, when);
   oscillator.frequency.exponentialRampToValueAtTime(to, when + seconds);
-  gain.gain.setValueAtTime(volume, when);
+  gain.gain.setValueAtTime(volume * sfxScale, when);
   gain.gain.exponentialRampToValueAtTime(0.001, when + seconds);
   oscillator.connect(gain);
   gain.connect(context.destination);
@@ -195,7 +213,7 @@ function tone(
   oscillator.type = type;
   oscillator.frequency.setValueAtTime(frequency, when);
   oscillator.frequency.exponentialRampToValueAtTime(Math.max(1, endFrequency), when + seconds);
-  gain.gain.setValueAtTime(volume, when);
+  gain.gain.setValueAtTime(volume * sfxScale, when);
   gain.gain.exponentialRampToValueAtTime(0.001, when + seconds);
   oscillator.connect(gain);
   gain.connect(context.destination);
@@ -225,7 +243,7 @@ function burst(
   filter.type = 'lowpass';
   filter.frequency.value = frequency;
   const gain = context.createGain();
-  gain.gain.setValueAtTime(volume, when);
+  gain.gain.setValueAtTime(volume * sfxScale, when);
   gain.gain.exponentialRampToValueAtTime(0.001, when + seconds);
   source.connect(filter);
   filter.connect(gain);

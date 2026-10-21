@@ -3,6 +3,28 @@
   background: #0e1a2b;
   color-scheme: dark;
   font-family: 'Avenir Next Condensed', 'Franklin Gothic Medium', 'Arial Narrow', sans-serif;
+  --gold: #f2c14e;
+  --mark: #d23a2e;
+  --text-scale: 1;
+}
+
+:root[data-palette='protan'] {
+  --mark: #0072b2;
+  --gold: #e69f00;
+}
+
+:root[data-palette='deutan'] {
+  --mark: #0072b2;
+  --gold: #f0e442;
+}
+
+:root[data-palette='tritan'] {
+  --mark: #d55e00;
+  --gold: #009e73;
+}
+
+body {
+  font-size: calc(16px * var(--text-scale, 1));
 }
 
 * {
@@ -130,7 +152,7 @@ body {
 .power-fill {
   position: absolute;
   inset: 0;
-  background: #f2c14e;
+  background: var(--gold);
   transform-origin: center bottom;
   transform: scaleY(0);
 }
@@ -170,7 +192,7 @@ body {
 .timing-perfect {
   top: 6px;
   height: 16px;
-  background: rgb(242 193 78 / 78%);
+  background: color-mix(in srgb, var(--gold) 78%, transparent);
 }
 
 .timing-centre {
@@ -200,7 +222,7 @@ body {
   height: 12px;
   margin-left: -6px;
   border-radius: 50%;
-  background: #f2c14e;
+  background: var(--gold);
 }
 
 .meters-label {
@@ -306,8 +328,8 @@ body {
 }
 
 .dot[data-mark='goal'] {
-  background: #f2c14e;
-  border-color: #f2c14e;
+  background: var(--gold);
+  border-color: var(--gold);
   animation: dot-score 0.35s ease;
 }
 
@@ -317,7 +339,7 @@ body {
 
 .dot[data-mark='miss'] {
   background: transparent;
-  border-color: #d23a2e;
+  border-color: var(--mark);
 }
 
 .dot[data-mark='pending'] {
@@ -742,6 +764,14 @@ body {
 #shell:has(#keeper-card:not([hidden])) #banner {
   bottom: auto;
   top: max(92px, 16vh);
+}
+
+#dive-pad.pad-left {
+  transform: scaleX(-1);
+}
+
+#dive-pad.pad-left button {
+  transform: scaleX(-1);
 }
 
 .dive-pad {

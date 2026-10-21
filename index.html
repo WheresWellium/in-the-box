@@ -59,6 +59,43 @@
             Practice
             <span>Keep shooting. The score stays put.</span>
           </button>
+          <button id="mode-settings" type="button">Settings</button>
+        </form>
+      </dialog>
+      <dialog id="settings">
+        <form method="dialog">
+          <h2>Settings</h2>
+          <p>Kit colours apply on the next match.</p>
+          <label>Master <input name="vol-master" type="range" min="0" max="1" step="0.05" /></label>
+          <label>Music <input name="vol-music" type="range" min="0" max="1" step="0.05" /></label>
+          <label>Effects <input name="vol-sfx" type="range" min="0" max="1" step="0.05" /></label>
+          <label>Crowd <input name="vol-crowd" type="range" min="0" max="1" step="0.05" /></label>
+          <label>Interface <input name="vol-ui" type="range" min="0" max="1" step="0.05" /></label>
+          <label>Commentary <input name="vol-commentary" type="range" min="0" max="1" step="0.05" /></label>
+          <label>Quality
+            <select name="quality">
+              <option value="auto">Auto</option>
+              <option value="high">High</option>
+              <option value="low">Low</option>
+            </select>
+          </label>
+          <label>Colour
+            <select name="colourblind">
+              <option value="off">Off</option>
+              <option value="protan">Protan</option>
+              <option value="deutan">Deutan</option>
+              <option value="tritan">Tritan</option>
+            </select>
+          </label>
+          <label>Text <input name="text-scale" type="range" min="1" max="1.5" step="0.05" /></label>
+          <label>Your kit <input name="kit-primary" type="color" /></label>
+          <label>Keeper kit <input name="kit-secondary" type="color" /></label>
+          <label><input name="reduced-motion" type="checkbox" /> Reduced motion</label>
+          <label><input name="replays" type="checkbox" /> Replays</label>
+          <label><input name="assist-arrows" type="checkbox" /> Tell arrows</label>
+          <label><input name="timing-assist" type="checkbox" /> Wider timing band</label>
+          <label><input name="left-handed" type="checkbox" /> Left-handed pad</label>
+          <button type="submit" value="save">Save</button>
         </form>
       </dialog>
       <dialog id="opponents">
@@ -104,6 +141,9 @@
       <div id="pause" hidden>
         <p>Paused</p>
         <p class="pause-hint">Esc resumes</p>
+        <button id="pause-resume" type="button">Resume</button>
+        <button id="pause-settings" type="button">Settings</button>
+        <button id="pause-rematch" type="button">Rematch</button>
       </div>
       <div id="gate" hidden></div>
     </div>
