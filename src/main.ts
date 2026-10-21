@@ -165,6 +165,10 @@ async function boot(): Promise<void> {
     });
   });
   simulation.events.on('ReplayRequested', () => {
+    if (!record.settings.replays) {
+      shootout.finishReplay();
+      return;
+    }
     replay.start();
     replayLeft = tuning.juice.replayMinS;
   });
@@ -341,6 +345,10 @@ async function boot(): Promise<void> {
             runUp: picture.runUpProgress,
             power: picture.power,
             curve: picture.curve,
+            strikeS:
+              picture.contactTick === null
+                ? 0
+                : Math.max(0, (simulation.tick - picture.contactTick) / 60),
           },
           {
             leftX: hands.leftX,
@@ -529,7 +537,7 @@ async function boot(): Promise<void> {
             reducedMotion,
             power: played.power,
             curve: played.shotCurve,
-            strikeS: 0,
+            strikeS: played.strikeS,
             grade: null,
           });
           match.setKeeper({

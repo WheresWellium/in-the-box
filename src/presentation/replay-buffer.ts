@@ -23,6 +23,7 @@ export interface ReplaySample {
   runUp: number;
   power: number;
   shotCurve: number;
+  strikeS: number;
   leftX: number;
   leftY: number;
   leftZ: number;
@@ -46,6 +47,7 @@ export interface ReplayShot {
   runUp: number;
   power: number;
   curve: number;
+  strikeS: number;
 }
 
 export interface ReplayKeeper {
@@ -163,6 +165,7 @@ function writeSample(
   slot.runUp = shot.runUp;
   slot.power = shot.power;
   slot.shotCurve = shot.curve;
+  slot.strikeS = shot.strikeS;
   slot.leftX = keeper.leftX;
   slot.leftY = keeper.leftY;
   slot.leftZ = keeper.leftZ;
@@ -197,6 +200,7 @@ function blankSample(bodyCount: number): ReplaySample {
     runUp: 0,
     power: 0,
     shotCurve: 0,
+    strikeS: 0,
     leftX: 0,
     leftY: 0,
     leftZ: 0,
