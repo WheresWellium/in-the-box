@@ -49,6 +49,7 @@ import {
   bindShotMeter,
   chooseMode,
   chooseOpponent,
+  classifyHotSeatRelease,
   coachCopy,
   bindSettings,
   feedbackCopy,
@@ -306,6 +307,7 @@ async function boot(): Promise<void> {
   let diveChosen = false;
   let handoff: 'hide' | 'keeper' | null = null;
   let handoffPad = false;
+  let finishingHandoff = false;
   let syncPause = (): void => {};
   let holdForLesson = (hold: boolean): void => {
     lessonHold = hold;
@@ -373,6 +375,7 @@ async function boot(): Promise<void> {
       keeper.commit(zone, 0);
       actions.coverHold = false;
       actions.release = true;
+      finishingHandoff = true;
       handoff = null;
       handoffPad = false;
       return;
@@ -403,6 +406,7 @@ async function boot(): Promise<void> {
     handoffWait.addEventListener('click', () => {
       actions.coverHold = false;
       actions.release = true;
+      finishingHandoff = true;
       handoff = null;
       handoffPad = false;
     });
@@ -467,13 +471,16 @@ async function boot(): Promise<void> {
       if (replay.playing()) {
         return;
       }
-      if (
-        hotSeat &&
-        actions.release &&
-        shot.view().phase === 'aiming' &&
-        shootout.view().live &&
-        !actions.coverHold
-      ) {
+      const hotSeatRelease = classifyHotSeatRelease({
+        hotSeat,
+        release: actions.release,
+        aiming: shot.view().phase === 'aiming',
+        live: shootout.view().live,
+        coverHold: actions.coverHold,
+        finishing: finishingHandoff,
+      });
+      finishingHandoff = false;
+      if (hotSeatRelease === 'open-card') {
         actions.release = false;
         actions.coverHold = true;
         handoff = 'hide';

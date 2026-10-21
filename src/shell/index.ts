@@ -31,7 +31,12 @@ export { describeStrike } from './strike-copy';
 export { bannerCopy, bindScoreboard, dotRoles, type DotRole, type ScoreMark } from './scoreboard';
 export { bindMatchInput, type MatchGate } from './match-input';
 export { chooseMode, modeDetail, modeLabel, parseMode } from './modes';
-export { handoffCopy, type HandoffStep } from './handoff';
+export {
+  classifyHotSeatRelease,
+  handoffCopy,
+  type HandoffStep,
+  type HotSeatRelease,
+} from './handoff';
 export { chooseOpponent, opponentChoices } from './opponents';
 export { bindSettings, settingsSummary } from './settings-screen';
 export { feedbackCopy } from './feedback-card';
