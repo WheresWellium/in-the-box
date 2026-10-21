@@ -38,7 +38,8 @@ export const CLIP_MARKERS = {
 /** Standing height of the packed fox at the file's 0.01 scale, in metres. */
 const FOX_HEIGHT_M = 1.635;
 const KICK_CONTACT_S = 13 / 24;
-const KICK_FOLLOW_S = 27 / 24;
+/** Stop before the clip sits down. The leg is through the ball. The chest is still up. */
+const KICK_FOLLOW_S = 21 / 24;
 const WAVE_START_S = 12 / 24;
 const WAVE_END_S = 43 / 24;
 const SIDESTEP = 0.7;
@@ -274,7 +275,8 @@ export function createMatchPlayer(options: {
       }
       if (zone) {
         reaction = null;
-        scrubTo(`dive-${zone}`, clamp01(progress) * CLIP_MARKERS.fullStretch);
+        const shaped = smoothStep(clamp01(progress));
+        scrubTo(`dive-${zone}`, shaped * CLIP_MARKERS.fullStretch);
         return;
       }
       if (clip.startsWith('dive-') || clip === 'catch') {
@@ -1555,14 +1557,22 @@ function applyLayers(
 }
 
 /**
- * Glove gaps are metres. The hand bone's position is centimetres, so the
- * correction goes through the parent instead of being added in place.
+ * How much of the gap to close this frame. A far glove is left alone so the
+ * arm is not dragged across the goal. A near one eases onto the sim.
  */
+export function gloveCorrection(gap: number): number {
+  if (gap <= 0.001 || gap > 0.4) {
+    return 0;
+  }
+  return 0.35;
+}
+
 function nudgeHand(bone: Object3D, x: number, y: number, z: number): void {
   bone.updateMatrixWorld(true);
   bone.getWorldPosition(handNow);
   const gap = Math.hypot(x - handNow.x, y - handNow.y, z - handNow.z);
-  if (gap > 0.08 || gap < 0.001) {
+  const weight = gloveCorrection(gap);
+  if (weight <= 0) {
     return;
   }
   const parent = bone.parent;
@@ -1571,7 +1581,11 @@ function nudgeHand(bone: Object3D, x: number, y: number, z: number): void {
   }
   handNow.set(x, y, z);
   parent.worldToLocal(handNow);
-  bone.position.copy(handNow);
+  bone.position.lerp(handNow, weight);
+}
+
+function smoothStep(value: number): number {
+  return value * value * (3 - 2 * value);
 }
 
 function clamp01(value: number): number {

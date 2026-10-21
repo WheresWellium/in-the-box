@@ -69,7 +69,7 @@ export function buildStadium(shadows: boolean): Stadium {
         }
         const lift = crowdLift(index, amount, time);
         dummy.position.set(seat.x, seat.y + lift, seat.z);
-        dummy.scale.set(seat.sx, seat.sy + lift, seat.sz);
+        dummy.scale.set(seat.sx, seat.sy, seat.sz);
         dummy.rotation.set(0, 0, 0);
         dummy.updateMatrix();
         crowd.mesh.setMatrixAt(index, dummy.matrix);

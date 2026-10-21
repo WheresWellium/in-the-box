@@ -59,6 +59,11 @@ describe('penalty ceremony', () => {
     expect(target.x).toBeCloseTo(1.4, 5);
     expect(target.y).toBeCloseTo(1.5, 5);
     expect(target.z).toBeCloseTo(0.2, 5);
+
+    place('result', 0);
+    expect(target.x).toBeCloseTo(0.4 * 0.9, 5);
+    expect(target.y).toBeCloseTo(1.1, 5);
+    expect(target.z).toBeCloseTo(0.3, 5);
   });
 
   it('keeps a reduced-motion wait on the shoulder', () => {

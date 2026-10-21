@@ -191,8 +191,12 @@ export function placeCamera(
       return;
     }
     case 'result':
-      targetPosition.set(offsetX * 0.62, 1.78, spotDistance * 0.58);
-      targetLook.set(input.ballX * 0.3, 1.12, 0.9);
+      targetPosition.set(offsetX * 0.5, 1.82, spotDistance * 0.5);
+      targetLook.set(
+        input.ballX * 0.9,
+        Math.max(0.55, Math.min(input.ballY, 1.9)),
+        Math.min(Math.max(input.ballZ, -0.4), 1.5),
+      );
       return;
     default: {
       const never: never = beat;
