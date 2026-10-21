@@ -37,10 +37,12 @@ export function resultCopy(winner: 'A' | 'B' | 'draw' | null): ResultLine {
 export function bindResult(
   host: HTMLElement,
   onRematch: () => void,
+  onShare: (() => void) | null = null,
 ): { render(winner: 'A' | 'B' | 'draw' | null): void } {
   const title = host.querySelector('#result-title');
   const note = host.querySelector('#result-note');
   const rematch = host.querySelector('#rematch');
+  const share = host.querySelector('#share-daily');
   if (
     !(title instanceof HTMLElement) ||
     !(note instanceof HTMLElement) ||
@@ -48,7 +50,13 @@ export function bindResult(
   ) {
     throw new Error('The result screen markup is missing');
   }
+  if (onShare && !(share instanceof HTMLButtonElement)) {
+    throw new Error('The daily share button is missing');
+  }
   rematch.addEventListener('click', onRematch);
+  if (share instanceof HTMLButtonElement && onShare) {
+    share.addEventListener('click', onShare);
+  }
   return {
     render(winner): void {
       const line = resultCopy(winner);
@@ -56,6 +64,9 @@ export function bindResult(
       title.textContent = line.title;
       note.textContent = line.note;
       rematch.hidden = !line.show;
+      if (share instanceof HTMLButtonElement) {
+        share.hidden = !line.show || onShare === null;
+      }
     },
   };
 }

@@ -1,6 +1,8 @@
 import type { PersonalityId } from '@/data';
 import { PERSONALITY_IDS } from '@/data';
 
+import type { KickMark } from './shootout-rules';
+
 /**
  * One daily challenge for every machine. The date is a UTC `YYYY-MM-DD`
  * string from the shell. This function does not read a clock.
@@ -33,4 +35,22 @@ export function nextDailyStreak(previous: number, lastDate: string | null, today
 /** A second run on the same UTC date is practice. It does not score. */
 export function dailyIsRepeat(lastDate: string | null, today: string): boolean {
   return lastDate === today;
+}
+
+/** A line the player can paste. Goals are a ball. Misses are a cross. */
+export function dailyShare(marks: readonly KickMark[]): string {
+  return marks.map((mark) => markGlyph(mark)).join('');
+}
+
+function markGlyph(mark: KickMark): string {
+  switch (mark) {
+    case 'goal':
+      return '⚽';
+    case 'miss':
+      return '❌';
+    default: {
+      const never: never = mark;
+      return never;
+    }
+  }
 }

@@ -11,7 +11,7 @@ import {
   type ShootoutMode,
 } from '@/core';
 import { createDefaultSave, createDefaultTuning, migrateToLessonSeen, strings } from '@/data';
-import { dailyIsRepeat, dailyPersonality, dailySeed, nextDailyStreak } from '@/logic';
+import { dailyIsRepeat, dailyPersonality, dailySeed, dailyShare, nextDailyStreak } from '@/logic';
 import {
   aimOnGoalPlane,
   bindWebglContext,
@@ -180,6 +180,21 @@ async function boot(): Promise<void> {
     answerKick(event.result.outcome, reducedMotion, stingers, (seconds) => {
       roarLeft = seconds;
     });
+    if (watching || practice) {
+      return;
+    }
+    const human = shootout.view().humanShoots;
+    record.stats.kicks += 1;
+    if (event.result.outcome === 'goal' && human) {
+      record.stats.goals += 1;
+    }
+    if (event.result.outcome === 'save' && !human) {
+      record.stats.saves += 1;
+    }
+    if (shot.view().timingGrade === 'perfect' && human) {
+      record.stats.perfectStrikes += 1;
+    }
+    saveStore.save(record);
   });
   simulation.events.on('ReplayRequested', () => {
     if (!record.settings.replays) {
@@ -191,13 +206,29 @@ async function boot(): Promise<void> {
   });
   simulation.events.on('ShootoutDecided', (event) => {
     stingers.whistle();
-    if (playMode !== 'daily' || record.daily.lastAttemptDate === today) {
-      return;
+    let dirty = false;
+    if (!watching && !practice) {
+      const key = `${chosenPersonality}:normal`;
+      const prior = record.records[key] ?? { bestGoals: 0, wins: 0 };
+      record.records[key] = {
+        bestGoals: Math.max(prior.bestGoals, event.scoreA),
+        wins: prior.wins + (event.winner === 'A' ? 1 : 0),
+      };
+      dirty = true;
     }
-    record.daily.streak = nextDailyStreak(record.daily.streak, record.daily.lastAttemptDate, today);
-    record.daily.lastAttemptDate = today;
-    record.daily.history.push({ date: today, goals: event.scoreA });
-    saveStore.save(record);
+    if (playMode === 'daily' && record.daily.lastAttemptDate !== today) {
+      record.daily.streak = nextDailyStreak(
+        record.daily.streak,
+        record.daily.lastAttemptDate,
+        today,
+      );
+      record.daily.lastAttemptDate = today;
+      record.daily.history.push({ date: today, goals: event.scoreA });
+      dirty = true;
+    }
+    if (dirty) {
+      saveStore.save(record);
+    }
   });
   const inputGate = { humanShoots: true, live: true, replaying: false };
   const stingers = createStingers();
@@ -234,8 +265,22 @@ async function boot(): Promise<void> {
   };
   const scoreboard =
     !watching && scoreHost instanceof HTMLElement ? bindScoreboard(scoreHost) : null;
+  const shareDaily =
+    playMode === 'daily' && !repeatDaily
+      ? (): void => {
+          const line = dailyShare(shootout.view().marksA);
+          const button = document.querySelector('#share-daily');
+          void navigator.clipboard.writeText(line).catch(() => {
+            if (button instanceof HTMLButtonElement) {
+              button.textContent = line;
+            }
+          });
+        }
+      : null;
   const result =
-    !watching && resultHost instanceof HTMLElement ? bindResult(resultHost, again) : null;
+    !watching && resultHost instanceof HTMLElement
+      ? bindResult(resultHost, again, shareDaily)
+      : null;
   if (hotSeat && scoreHost instanceof HTMLElement) {
     const names = scoreHost.querySelectorAll('.side-name');
     names.item(0).textContent = 'P1';
