@@ -91,6 +91,7 @@ export function createShotModel(
   let frozenMarker: number | null = null;
   let locked: ShotInput | null = null;
   let ignoreHold = false;
+  let covered = false;
 
   const model: ShotModel = {
     name: 'shot-model',
@@ -112,6 +113,17 @@ export function createShotModel(
       }
       const release = actions.release;
       actions.release = false;
+      if (actions.coverHold) {
+        covered = true;
+        return;
+      }
+      if (covered && phase === 'aiming') {
+        covered = false;
+        if (release && active) {
+          lock(context, shownMarker(), false);
+        }
+        return;
+      }
       switch (phase) {
         case 'aiming':
           if (!active) {
@@ -298,6 +310,7 @@ export function createShotModel(
     resultBeat = 0;
     grade = null;
     autoShot = false;
+    covered = false;
     confirmTick = null;
     contactTick = null;
     stuttering = false;

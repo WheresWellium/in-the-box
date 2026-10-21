@@ -20,6 +20,11 @@ export interface ShotActions {
   /** Skip the rest of the result hold once it has been readable. */
   settleSkip: boolean;
   /**
+   * Hot-seat hand-off. Aim, power, and curve stay put, and release does not
+   * start the run-up. The stepper keeps ticking.
+   */
+  coverHold: boolean;
+  /**
    * The shootout is replaying this kick. The shot model stays on the result
    * so the next aim cannot open while the picture is still in the past.
    */
@@ -38,5 +43,6 @@ export function createShotActions(): ShotActions {
     stutter: false,
     settleSkip: false,
     replayHold: false,
+    coverHold: false,
   };
 }

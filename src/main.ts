@@ -48,6 +48,7 @@ import {
   bindShotMeter,
   chooseMode,
   coachCopy,
+  handoffCopy,
   hideGate,
   showGate,
 } from '@/shell';
@@ -205,6 +206,8 @@ async function boot(): Promise<void> {
   const helpButton = document.querySelector('#help');
   let lessonHold = false;
   let diveChosen = false;
+  let handoff: 'hide' | 'keeper' | null = null;
+  let handoffPad = false;
   let syncPause = (): void => {};
   let holdForLesson = (hold: boolean): void => {
     lessonHold = hold;
@@ -252,12 +255,45 @@ async function boot(): Promise<void> {
   window.addEventListener('pointerdown', unlockAudio);
   window.addEventListener('keydown', unlockAudio);
   const commitDive = (zone: DiveZone): void => {
+    if (handoffPad && actions.coverHold) {
+      diveChosen = true;
+      keeper.commit(zone, 0);
+      actions.coverHold = false;
+      actions.release = true;
+      handoff = null;
+      handoffPad = false;
+      return;
+    }
     if (inputGate.humanShoots || !inputGate.live || inputGate.replaying) {
       return;
     }
     diveChosen = true;
     keeper.commit(zone, 0);
   };
+  const handoffEl = document.querySelector('#handoff');
+  const handoffTitle = document.querySelector('#handoff-title');
+  const handoffText = document.querySelector('#handoff-copy');
+  const handoffReady = document.querySelector('#handoff-ready');
+  const handoffEarly = document.querySelector('#handoff-early');
+  const handoffWait = document.querySelector('#handoff-wait');
+  if (handoffReady instanceof HTMLButtonElement) {
+    handoffReady.addEventListener('click', () => {
+      handoff = 'keeper';
+    });
+  }
+  if (handoffEarly instanceof HTMLButtonElement) {
+    handoffEarly.addEventListener('click', () => {
+      handoffPad = true;
+    });
+  }
+  if (handoffWait instanceof HTMLButtonElement) {
+    handoffWait.addEventListener('click', () => {
+      actions.coverHold = false;
+      actions.release = true;
+      handoff = null;
+      handoffPad = false;
+    });
+  }
   const diveHost = document.querySelector('#dive-pad');
   const divePad =
     diveHost instanceof HTMLElement
@@ -317,6 +353,18 @@ async function boot(): Promise<void> {
       matchInput.poll();
       if (replay.playing()) {
         return;
+      }
+      if (
+        hotSeat &&
+        actions.release &&
+        shot.view().phase === 'aiming' &&
+        shootout.view().live &&
+        !actions.coverHold
+      ) {
+        actions.release = false;
+        actions.coverHold = true;
+        handoff = 'hide';
+        handoffPad = false;
       }
       if (watching) {
         const ballNow = simulation.ballView();
@@ -379,14 +427,14 @@ async function boot(): Promise<void> {
       match.sync(interpolated);
       const aim = shot.view();
       const board = shootout.view();
-      if (aim.phase === 'aiming') {
+      if (aim.phase === 'aiming' && !actions.coverHold) {
         diveChosen = false;
       }
       const keeperWindow =
         hotSeat && board.live && aim.phase === 'run-up' && !diveChosen && !replay.playing();
       const concealShot = hotSeat && aim.phase === 'run-up';
       const showAim = hotSeat
-        ? board.live && aim.phase === 'aiming' && !replay.playing()
+        ? board.live && aim.phase === 'aiming' && !actions.coverHold && !replay.playing()
         : watching || board.humanShoots;
       match.setShot({
         aimX: concealShot ? 0 : aim.aimX,
@@ -427,7 +475,7 @@ async function boot(): Promise<void> {
       inputGate.live = !watching && board.live;
       inputGate.replaying = replay.playing();
       const keeping = hotSeat
-        ? keeperWindow
+        ? keeperWindow || handoffPad
         : !watching && board.live && !board.humanShoots && !replay.playing();
       let prompt: string | undefined;
       if (!watching && board.live && !board.settling && board.winner === null) {
@@ -445,8 +493,30 @@ async function boot(): Promise<void> {
       }
       scoreboard?.render(prompt === undefined ? board : { ...board, prompt });
       result?.render(board.winner);
+      if (handoffEl instanceof HTMLElement) {
+        handoffEl.hidden = handoff === null;
+        if (handoff) {
+          if (handoffTitle) {
+            handoffTitle.textContent = handoff === 'hide' ? 'Pass the controller' : 'Keeper';
+          }
+          if (handoffText) {
+            handoffText.textContent = handoffCopy(handoff);
+          }
+          if (handoffReady instanceof HTMLButtonElement) {
+            handoffReady.hidden = handoff !== 'hide';
+          }
+          if (handoffEarly instanceof HTMLButtonElement) {
+            handoffEarly.hidden = handoff !== 'keeper' || handoffPad;
+          }
+          if (handoffWait instanceof HTMLButtonElement) {
+            handoffWait.hidden = handoff !== 'keeper' || handoffPad;
+          }
+        }
+      }
       coach?.render(
-        coachCopy({
+        handoff
+          ? handoffCopy(handoff)
+          : coachCopy({
           placing: aim.placing,
           phase: aim.phase,
           power: aim.power,
@@ -509,7 +579,7 @@ async function boot(): Promise<void> {
         grade: aim.timingGrade,
         timerRemainingS: aim.timerRemainingS,
         stutter: aim.stutter,
-        keeper: keeping || matchOver,
+        keeper: keeping || matchOver || handoff !== null,
         placing: aim.placing && !matchOver,
       });
       const ball = findBall(interpolated);

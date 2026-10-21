@@ -251,6 +251,32 @@ describe('shot model', () => {
     expect(shot.view().autoShot).toBe(true);
     expect(shot.view().confirmTick).toBe(PLACE_BEAT_TICKS + timer - 1);
   });
+
+  it('holds a locked kick still until the hand-off ends', () => {
+    const { simulation, shot, actions } = kick(3);
+    actions.aimX = 1.4;
+    actions.aimY = 1.1;
+    actions.powerHeld = true;
+    for (let tick = 0; tick < 20; tick += 1) {
+      simulation.step();
+    }
+    actions.powerHeld = false;
+    actions.coverHold = true;
+    actions.release = true;
+    simulation.step();
+    expect(shot.view().phase).toBe('aiming');
+    expect(shot.view().aimX).toBeCloseTo(1.4, 3);
+    actions.aimX = -2;
+    actions.release = true;
+    simulation.step();
+    expect(shot.view().aimX).toBeCloseTo(1.4, 3);
+    expect(shot.view().phase).toBe('aiming');
+    actions.coverHold = false;
+    actions.release = true;
+    simulation.step();
+    expect(shot.view().phase).toBe('run-up');
+    expect(shot.view().aimX).toBeCloseTo(1.4, 3);
+  });
 });
 
 function kick(seed: number) {
