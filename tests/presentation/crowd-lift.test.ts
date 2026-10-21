@@ -11,4 +11,10 @@ describe('crowd lift', () => {
     expect(risen).toBeLessThanOrEqual(0.22);
     expect(Number.isFinite(risen)).toBe(true);
   });
+
+  it('lifts a roaring spectator and leaves a quiet stand on the seat', () => {
+    expect(crowdLift(0, 0, 1)).toBe(0);
+    expect(crowdLift(3, 1, 0.4)).toBeGreaterThan(0);
+    expect(crowdLift(3, 1, 0.4)).toBeLessThanOrEqual(0.22);
+  });
 });

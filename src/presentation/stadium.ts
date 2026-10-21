@@ -52,6 +52,7 @@ export function buildStadium(shadows: boolean): Stadium {
   fill.position.set(-12, 9, -4);
   group.add(hemi, ambient, sun, fill);
   let cheering = false;
+  const dummy = new Object3D();
   return {
     group,
     sun,
@@ -61,7 +62,6 @@ export function buildStadium(shadows: boolean): Stadium {
         return;
       }
       cheering = live;
-      const dummy = new Object3D();
       for (let index = 0; index < crowd.seats.length; index += 1) {
         const seat = crowd.seats[index];
         if (!seat) {
