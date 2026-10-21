@@ -68,7 +68,10 @@ function readSettings(form: HTMLFormElement, record: SaveData): SaveData {
         ui: readNumber(form, 'vol-ui', record.settings.volumes.ui),
         commentary: readNumber(form, 'vol-commentary', record.settings.volumes.commentary),
       },
-      quality: quality === 'high' || quality === 'low' || quality === 'auto' ? quality : record.settings.quality,
+      quality:
+        quality === 'high' || quality === 'low' || quality === 'auto'
+          ? quality
+          : record.settings.quality,
       reducedMotion: readChecked(form, 'reduced-motion'),
       colourblind:
         colourblind === 'off' ||

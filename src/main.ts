@@ -28,6 +28,7 @@ import {
 import {
   BrowserLoop,
   browserKeyValueStore,
+  createTelemetryLog,
   detectUnmaskedRenderer,
   pixelRatioFor,
   qualityOverrideFromSearch,
@@ -148,8 +149,7 @@ async function boot(): Promise<void> {
     tuning.shot.spotDistanceM,
   );
   let reducedMotion =
-    record.settings.reducedMotion ||
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    record.settings.reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const meterHost = document.querySelector('#meters');
   const opponent = document.querySelector('#opponent');
   const tally = document.querySelector('#tally');
@@ -196,6 +196,7 @@ async function boot(): Promise<void> {
         });
       }
     }
+    telemetry.record({ name: 'kick', tick: simulation.tick }, record.consent.telemetry);
     if (watching || practice) {
       return;
     }
@@ -245,9 +246,12 @@ async function boot(): Promise<void> {
     if (dirty) {
       saveStore.save(record);
     }
+    telemetry.record({ name: 'decided', tick: simulation.tick }, record.consent.telemetry);
   });
   const inputGate = { humanShoots: true, live: true, replaying: false };
   const stingers = createStingers();
+  const telemetry = createTelemetryLog(64);
+  telemetry.record({ name: 'session-start', tick: simulation.tick }, record.consent.telemetry);
   const applySettings = (): void => {
     reducedMotion =
       record.settings.reducedMotion ||
@@ -312,6 +316,7 @@ async function boot(): Promise<void> {
     replayLeft = 0;
     shootout.rematch();
     stingers.whistle();
+    telemetry.record({ name: 'rematch', tick: simulation.tick }, record.consent.telemetry);
   };
   const scoreboard =
     !watching && scoreHost instanceof HTMLElement ? bindScoreboard(scoreHost) : null;

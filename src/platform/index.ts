@@ -1,4 +1,5 @@
 export { BrowserLoop, type LoopHandlers } from './browser-loop';
+export { createTelemetryLog, type TelemetryEvent } from './telemetry';
 export { detectUnmaskedRenderer, supportsWebGL2 } from './renderer-probe';
 export {
   pixelRatioFor,
