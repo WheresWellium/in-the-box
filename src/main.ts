@@ -88,6 +88,21 @@ async function boot(): Promise<void> {
     migrateToLessonSeen,
   ]);
   const record = saveStore.load() ?? createDefaultSave();
+  let applySettings = (): void => {};
+  const settingsDialog = document.querySelector('#settings');
+  const settingsScreen =
+    settingsDialog instanceof HTMLDialogElement
+      ? bindSettings(settingsDialog, record, (next) => {
+          record.settings = next.settings;
+          record.profile = next.profile;
+          saveStore.save(record);
+          applySettings();
+        })
+      : null;
+  document.querySelector('#mode-settings')?.addEventListener('click', (event) => {
+    event.preventDefault();
+    settingsScreen?.open();
+  });
   const tier = resolveQualityTier({
     url: qualityOverrideFromSearch(window.location.search),
     saved: record.settings.quality,
@@ -253,7 +268,7 @@ async function boot(): Promise<void> {
   const stingers = createStingers();
   const telemetry = createTelemetryLog(64);
   telemetry.record({ name: 'session-start', tick: simulation.tick }, record.consent.telemetry);
-  const applySettings = (): void => {
+  applySettings = (): void => {
     reducedMotion =
       record.settings.reducedMotion ||
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -274,19 +289,6 @@ async function boot(): Promise<void> {
     }
   };
   applySettings();
-  const settingsDialog = document.querySelector('#settings');
-  const settingsScreen =
-    settingsDialog instanceof HTMLDialogElement
-      ? bindSettings(settingsDialog, record, (next) => {
-          record.settings = next.settings;
-          record.profile = next.profile;
-          saveStore.save(record);
-          applySettings();
-        })
-      : null;
-  document.querySelector('#mode-settings')?.addEventListener('click', () => {
-    settingsScreen?.open();
-  });
   const replay = createReplayBuffer();
   let replayLeft = 0;
   let roarLeft = 0;

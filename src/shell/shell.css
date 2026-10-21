@@ -35,6 +35,7 @@ html,
 body {
   margin: 0;
   height: 100%;
+  height: 100dvh;
   background: #0e1a2b;
   overscroll-behavior: none;
 }
@@ -44,6 +45,7 @@ body {
   inset: 0;
   width: 100%;
   height: 100%;
+  height: 100dvh;
   display: block;
   touch-action: none;
 }
@@ -69,7 +71,7 @@ body {
 #meters {
   position: absolute;
   left: 50%;
-  bottom: 18px;
+  bottom: max(12px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
   width: min(520px, calc(100% - 28px));
   display: grid;
@@ -482,10 +484,10 @@ body {
 
 #lesson {
   pointer-events: auto;
-  width: min(440px, calc(100vw - 32px));
-  max-height: min(86vh, 720px);
+  width: min(440px, calc(100vw - 24px));
+  max-height: min(92dvh, 720px);
   margin: auto;
-  padding: 22px 22px 18px;
+  padding: 22px 22px max(18px, env(safe-area-inset-bottom));
   overflow: auto;
   border: 0;
   background: #101c2e;
@@ -541,15 +543,22 @@ body {
   outline-offset: 3px;
 }
 
-#modes {
+#modes,
+#settings,
+#opponents {
   pointer-events: auto;
-  width: min(640px, calc(100vw - 28px));
+  width: min(640px, calc(100vw - 24px));
+  max-height: min(92dvh, 900px);
   margin: auto;
-  padding: 40px 32px 28px;
+  overflow: auto;
   border: 0;
   background: #101c2e;
   color: #f4efe4;
   box-shadow: 0 24px 60px rgb(0 0 0 / 45%);
+}
+
+#modes {
+  padding: 28px 22px 20px;
 }
 
 #modes::backdrop {
@@ -570,7 +579,20 @@ body {
   color: rgb(244 239 228 / 78%);
 }
 
-#modes button {
+#modes button,
+#opponents button,
+#settings button,
+#pause button,
+#handoff button,
+#lesson form > button,
+#rematch,
+#share-daily {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+
+#modes button,
+#opponents button {
   display: grid;
   gap: 2px;
   width: 100%;
@@ -584,6 +606,48 @@ body {
   font-weight: 600;
   text-align: left;
   cursor: pointer;
+}
+
+#settings,
+#opponents {
+  padding: 22px 18px max(18px, env(safe-area-inset-bottom));
+}
+
+#settings form,
+#opponents form,
+#modes form {
+  display: grid;
+  gap: 10px;
+}
+
+#settings label {
+  display: grid;
+  gap: 4px;
+  font-size: 16px;
+}
+
+#settings input[type='range'],
+#settings select,
+#settings input[type='color'] {
+  width: 100%;
+  min-height: 44px;
+}
+
+#settings button,
+#pause button {
+  border: 0;
+  background: var(--gold);
+  color: #1b2430;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#pause {
+  gap: 10px;
+  padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  overflow: auto;
 }
 
 #modes button span {
@@ -636,7 +700,8 @@ body {
   letter-spacing: 0.02em;
 }
 
-#rematch {
+#rematch,
+#share-daily {
   pointer-events: auto;
   margin-top: 22px;
   padding: 12px 28px;
@@ -1030,5 +1095,36 @@ body {
   #call:not([hidden]),
   .dot[data-mark='goal'] {
     animation: none;
+  }
+}
+
+@media (max-width: 720px) {
+  #modes h2 {
+    font-size: 40px;
+  }
+
+  #scoreboard {
+    min-width: 0;
+    max-width: calc(100vw - 108px);
+  }
+
+  .meters-timer {
+    top: max(72px, calc(env(safe-area-inset-top) + 64px));
+    font-size: 48px;
+  }
+
+  #coach {
+    bottom: max(148px, calc(env(safe-area-inset-bottom) + 132px));
+    font-size: 18px;
+  }
+
+  #feedback {
+    bottom: max(112px, calc(env(safe-area-inset-bottom) + 100px));
+  }
+
+  #opponent {
+    top: auto;
+    bottom: max(96px, calc(env(safe-area-inset-bottom) + 88px));
+    left: max(16px, env(safe-area-inset-left));
   }
 }
