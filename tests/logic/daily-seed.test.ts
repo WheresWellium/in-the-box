@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { dailyPersonality, dailySeed, nextDailyStreak } from '@/logic';
+import { dailyIsRepeat, dailyPersonality, dailySeed, nextDailyStreak } from '@/logic';
 
 describe('daily challenge', () => {
   it('gives every machine the same seed and keeper for a date', () => {
@@ -17,5 +17,8 @@ describe('daily challenge', () => {
     expect(nextDailyStreak(4, '2026-10-19', '2026-10-20')).toBe(5);
     expect(nextDailyStreak(4, '2026-10-20', '2026-10-20')).toBe(4);
     expect(nextDailyStreak(4, '2026-10-01', '2026-10-20')).toBe(5);
+    expect(dailyIsRepeat('2026-10-20', '2026-10-20')).toBe(true);
+    expect(dailyIsRepeat('2026-10-19', '2026-10-20')).toBe(false);
+    expect(dailyIsRepeat(null, '2026-10-20')).toBe(false);
   });
 });

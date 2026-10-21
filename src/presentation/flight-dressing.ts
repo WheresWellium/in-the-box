@@ -176,15 +176,17 @@ export function placeCamera(
     }
     case 'flight': {
       const progress = spotDistance <= 0 ? 1 : clamp01((spotDistance - input.ballZ) / spotDistance);
+      const meet = progress < 0.55 ? 0 : clamp01((progress - 0.55) / 0.3);
+      const leadZ = Math.min(Math.max(input.ballZ * 0.45, 0.4), 2.4);
       targetPosition.set(
         offsetX * (1 - progress * 0.22) + input.ballX * 0.06,
         restPosition.y + progress * 0.28,
         restPosition.z - progress * 0.7,
       );
       targetLook.set(
-        input.ballX * 0.55,
-        Math.max(0.9, Math.min(input.ballY, 1.85)),
-        Math.min(Math.max(input.ballZ * 0.45, 0.4), 2.4),
+        input.ballX * (0.45 + 0.55 * meet),
+        Math.max(0.7, Math.min(input.ballY, 2.05)),
+        leadZ + (input.ballZ - leadZ) * meet,
       );
       return;
     }

@@ -11,7 +11,7 @@ import {
   type ShootoutMode,
 } from '@/core';
 import { createDefaultSave, createDefaultTuning, migrateToLessonSeen, strings } from '@/data';
-import { dailyPersonality, dailySeed, nextDailyStreak } from '@/logic';
+import { dailyIsRepeat, dailyPersonality, dailySeed, nextDailyStreak } from '@/logic';
 import {
   aimOnGoalPlane,
   bindWebglContext,
@@ -101,22 +101,24 @@ async function boot(): Promise<void> {
   simulation.stage(tuning);
   const { shot, actions, keeper, cpu, shootout } = assembleSlice(simulation, tuning);
   const hotSeat = playMode === 'hot-seat';
+  const repeatDaily = playMode === 'daily' && dailyIsRepeat(record.daily.lastAttemptDate, today);
+  const practice = playMode === 'practice' || repeatDaily;
   if (watching) {
     shootout.setEngaged(false);
   } else {
     shot.setRitual(true);
   }
-  if (playMode === 'practice') {
+  if (practice) {
     shootout.setPractice(true);
   }
   const sweepWatch = createSweepWatch();
-  if (hotSeat) {
+  if (hotSeat || practice) {
     cpu.pinIdle(true);
   } else if (!watching) {
     cpu.assign({
       role: 'keep',
       personality: playMode === 'daily' ? dailyPersonality(today) : 'rookie',
-      difficulty: playMode === 'practice' ? 'rookie' : 'normal',
+      difficulty: 'normal',
     });
   }
   simulation.sealMatch();
@@ -195,7 +197,6 @@ async function boot(): Promise<void> {
   const lessonDialog = document.querySelector('#lesson');
   const helpButton = document.querySelector('#help');
   let lessonHold = false;
-  let coverHold = false;
   let diveChosen = false;
   let syncPause = (): void => {};
   let holdForLesson = (hold: boolean): void => {
@@ -245,8 +246,6 @@ async function boot(): Promise<void> {
       return;
     }
     diveChosen = true;
-    coverHold = false;
-    syncPause();
     keeper.commit(zone, 0);
   };
   const diveHost = document.querySelector('#dive-pad');
@@ -369,19 +368,17 @@ async function boot(): Promise<void> {
       if (aim.phase === 'aiming') {
         diveChosen = false;
       }
-      const wantCover =
+      const keeperWindow =
         hotSeat && board.live && aim.phase === 'run-up' && !diveChosen && !replay.playing();
-      if (wantCover !== coverHold) {
-        coverHold = wantCover;
-        syncPause();
-      }
-      const showAim =
-        (watching || board.humanShoots || (hotSeat && aim.phase === 'aiming')) && !wantCover;
+      const concealShot = hotSeat && aim.phase === 'run-up';
+      const showAim = hotSeat
+        ? board.live && aim.phase === 'aiming' && !replay.playing()
+        : watching || board.humanShoots;
       match.setShot({
-        aimX: aim.aimX,
-        aimY: aim.aimY,
-        previewX: aim.previewX,
-        previewY: aim.previewY,
+        aimX: concealShot ? 0 : aim.aimX,
+        aimY: concealShot ? tuning.pitch.goalHeightM / 2 : aim.aimY,
+        previewX: concealShot ? 0 : aim.previewX,
+        previewY: concealShot ? tuning.pitch.goalHeightM / 2 : aim.previewY,
         visible: aim.phase !== 'struck',
         showAim,
         committed: aim.phase === 'run-up',
@@ -413,18 +410,20 @@ async function boot(): Promise<void> {
       inputGate.live = !watching && board.live;
       inputGate.replaying = replay.playing();
       const keeping = hotSeat
-        ? wantCover
+        ? keeperWindow
         : !watching && board.live && !board.humanShoots && !replay.playing();
       let prompt: string | undefined;
       if (!watching && board.live && !board.settling && board.winner === null) {
-        if (playMode === 'practice') {
+        if (repeatDaily) {
+          prompt = 'Practice · today is already in';
+        } else if (playMode === 'practice') {
           prompt = 'Practice';
         } else if (playMode === 'daily') {
           prompt = board.humanShoots ? 'Daily · your kick' : 'Daily · keep';
         } else if (hotSeat) {
           const striker = board.next === 'B' ? 'Player 2' : 'Player 1';
           const partner = board.next === 'B' ? 'Player 1' : 'Player 2';
-          prompt = wantCover ? `${partner} keeps` : `${striker} shoots`;
+          prompt = keeperWindow ? `${partner} keeps` : `${striker} shoots`;
         }
       }
       scoreboard?.render(prompt === undefined ? board : { ...board, prompt });
@@ -435,7 +434,8 @@ async function boot(): Promise<void> {
           phase: aim.phase,
           power: aim.power,
           keeper: keeping,
-          cover: wantCover,
+          cover: keeperWindow,
+          privateAim: hotSeat && aim.phase === 'aiming' && board.live,
           live: !watching && board.live && !replay.playing(),
           winner: board.winner !== null,
         }),
@@ -547,8 +547,6 @@ async function boot(): Promise<void> {
           stepper.setPlaybackScale(decisiveFlight && progress > 0.85 ? 0.7 : 1);
         } else if (decisiveFlight && progress > 0.62) {
           stepper.setPlaybackScale(tuning.juice.slowMotionScale);
-        } else if (view.state === 'in-flight' && progress > 2 / 3) {
-          stepper.setPlaybackScale(0.65);
         } else {
           stepper.setPlaybackScale(1);
         }
@@ -590,10 +588,10 @@ async function boot(): Promise<void> {
     },
   });
   setUserPaused = (next) => {
-    loop.setUserPaused(next || lessonHold || coverHold);
+    loop.setUserPaused(next || lessonHold);
   };
   syncPause = (): void => {
-    loop.setUserPaused(paused || lessonHold || coverHold);
+    loop.setUserPaused(paused || lessonHold);
   };
   holdForLesson = (hold: boolean): void => {
     lessonHold = hold;

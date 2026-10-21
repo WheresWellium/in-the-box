@@ -29,3 +29,8 @@ export function nextDailyStreak(previous: number, lastDate: string | null, today
   }
   return previous + 1;
 }
+
+/** A second run on the same UTC date is practice. It does not score. */
+export function dailyIsRepeat(lastDate: string | null, today: string): boolean {
+  return lastDate === today;
+}

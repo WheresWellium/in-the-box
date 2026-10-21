@@ -42,9 +42,9 @@ const KICK_FOLLOW_S = 27 / 24;
 const WAVE_START_S = 12 / 24;
 const WAVE_END_S = 43 / 24;
 const SIDESTEP = 0.7;
-const HIP_SLIDE_X = 0.72;
-const HIP_LERP_Y = 0.32;
-const HIP_LERP_Z = 0.16;
+const HIP_SLIDE_X = 0.8;
+const HIP_LERP_Y = 0.58;
+const HIP_LERP_Z = 0.28;
 
 const DIVE_ZONES: readonly DiveZone[] = [
   'low-left',
@@ -999,19 +999,32 @@ function moveHips(hips: Object3D, home: Vector3, target: Vector3, amount: number
   hips.position.copy(hipWorld);
 }
 
+/**
+ * The dive leans the whole trunk by small angles. One bone taking the
+ * whole bend folds the chest into the hips.
+ */
 function leanSpine(rig: ProbeRig, target: Vector3, amount: number): void {
-  const rest = rig.rest.get(rig.spine);
-  if (!rest) {
-    return;
+  const sign = target.x === 0 ? 0 : Math.sign(target.x);
+  const low = target.y < 1.05 ? 1 : target.y > 1.5 ? -0.35 : 0;
+  const chain = [
+    { name: 'mixamorigSpine', pitch: 0.2 * low, roll: -sign * 0.14 },
+    { name: 'mixamorigSpine1', pitch: 0.14 * low, roll: -sign * 0.1 },
+    { name: 'mixamorigSpine2', pitch: 0.08 * low, roll: -sign * 0.06 },
+  ];
+  for (const spec of chain) {
+    const joint = rig.model.getObjectByName(spec.name);
+    const rest = joint ? rig.rest.get(joint) : undefined;
+    if (!joint || !rest) {
+      continue;
+    }
+    const pitched = rest.clone();
+    pitched.multiply(new Quaternion().setFromAxisAngle(axisX, spec.pitch * amount));
+    pitched.multiply(new Quaternion().setFromAxisAngle(axisZ, spec.roll * amount));
+    if (pitched.dot(rest) < 0) {
+      pitched.set(-pitched.x, -pitched.y, -pitched.z, -pitched.w);
+    }
+    joint.quaternion.copy(pitched);
   }
-  const sign = target.x === 0 ? 1 : Math.sign(target.x);
-  const pitched = rest.clone();
-  pitched.multiply(new Quaternion().setFromAxisAngle(axisX, 0.16 * amount));
-  pitched.multiply(new Quaternion().setFromAxisAngle(axisZ, -sign * 0.2 * amount));
-  if (pitched.dot(rest) < 0) {
-    pitched.set(-pitched.x, -pitched.y, -pitched.z, -pitched.w);
-  }
-  rig.spine.quaternion.copy(pitched);
 }
 
 function slerpBone(
