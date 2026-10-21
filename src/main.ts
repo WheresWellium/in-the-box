@@ -47,6 +47,7 @@ import {
   bindShotControls,
   bindShotMeter,
   chooseMode,
+  chooseOpponent,
   coachCopy,
   handoffCopy,
   hideGate,
@@ -97,11 +98,23 @@ async function boot(): Promise<void> {
   await loadFoxCaptain();
   const playMode = await modeChoice;
   const today = new Date().toISOString().slice(0, 10);
+  const opponentDialog = document.querySelector('#opponents');
+  const chosenPersonality =
+    !watching &&
+    (playMode === 'quick-cpu' || playMode === 'practice') &&
+    opponentDialog instanceof HTMLDialogElement
+      ? await chooseOpponent(opponentDialog)
+      : playMode === 'daily'
+        ? dailyPersonality(today)
+        : 'rookie';
+  const quickSeed = new Uint32Array(1);
+  crypto.getRandomValues(quickSeed);
+  const matchSeed = watching ? 1 : playMode === 'daily' ? dailySeed(today) : quickSeed[0] || 1;
   const match = createMatchScene(tuning, detailed, {
     shooter: record.profile.kitPrimary,
     keeper: record.profile.kitSecondary,
   });
-  const simulation = new Simulation(playMode === 'daily' ? dailySeed(today) : 1);
+  const simulation = new Simulation(matchSeed);
   simulation.stage(tuning);
   const { shot, actions, keeper, cpu, shootout } = assembleSlice(simulation, tuning);
   const hotSeat = playMode === 'hot-seat';
@@ -116,12 +129,12 @@ async function boot(): Promise<void> {
     shootout.setPractice(true);
   }
   const sweepWatch = createSweepWatch();
-  if (hotSeat || practice) {
+  if (hotSeat) {
     cpu.pinIdle(true);
   } else if (!watching) {
     cpu.assign({
       role: 'keep',
-      personality: playMode === 'daily' ? dailyPersonality(today) : 'rookie',
+      personality: chosenPersonality,
       difficulty: 'normal',
     });
   }

@@ -32,4 +32,5 @@ export { bannerCopy, bindScoreboard, dotRoles, type DotRole, type ScoreMark } fr
 export { bindMatchInput, type MatchGate } from './match-input';
 export { chooseMode, modeDetail, modeLabel, parseMode } from './modes';
 export { handoffCopy, type HandoffStep } from './handoff';
+export { chooseOpponent, opponentChoices } from './opponents';
 export { bindResult, resultCopy, type ResultLine } from './result-screen';
