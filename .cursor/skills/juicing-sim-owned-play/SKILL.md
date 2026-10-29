@@ -29,13 +29,13 @@ Skip this when the task is a mesh, a texture, or a clip pose. Those are dressing
 
 ## Quick reference
 
-| Want | Use | Don't |
-| --- | --- | --- |
-| Freeze on contact | `holdTicks` | Smaller `dt` |
-| Slow the flight | `setPlaybackScale` | `presentationScale` |
-| Curl | Existing curve | A spin vector into a private ball |
-| Save | Keeper view + clip | `ball.deflect` outside the sim |
-| Feel | Anticipation, contact pose, follow-through | A second `requestAnimationFrame` clock |
+| Want              | Use                                        | Don't                                  |
+| ----------------- | ------------------------------------------ | -------------------------------------- |
+| Freeze on contact | `holdTicks`                                | Smaller `dt`                           |
+| Slow the flight   | `setPlaybackScale`                         | `presentationScale`                    |
+| Curl              | Existing curve                             | A spin vector into a private ball      |
+| Save              | Keeper view + clip                         | `ball.deflect` outside the sim         |
+| Feel              | Anticipation, contact pose, follow-through | A second `requestAnimationFrame` clock |
 
 ## Common mistakes
 

@@ -30,13 +30,13 @@ Skip this for ball flight, scoring, or the conversion rate.
 
 ## Quick reference
 
-| Symptom | Fix |
-| --- | --- |
-| Pop at contact | Follow-through starts on the run-up's last source frame |
-| Slide off the spot | Hip XZ locked; only Y bounces |
-| Hands miss the zone | World-space hip slide, then two-bone +Y aim |
-| Hitch | Slice the source keys; don't replace them with a 2-key swing |
-| T-pose frame | Idle pose applied before the first mixer update |
+| Symptom             | Fix                                                          |
+| ------------------- | ------------------------------------------------------------ |
+| Pop at contact      | Follow-through starts on the run-up's last source frame      |
+| Slide off the spot  | Hip XZ locked; only Y bounces                                |
+| Hands miss the zone | World-space hip slide, then two-bone +Y aim                  |
+| Hitch               | Slice the source keys; don't replace them with a 2-key swing |
+| T-pose frame        | Idle pose applied before the first mixer update              |
 
 ## Common mistakes
 

@@ -30,13 +30,13 @@ Skip this when the task is a new clip on a hero that already renders correctly. 
 
 ## Quick reference
 
-| Check | Expected |
-| --- | --- |
-| Meshes | One skinned mesh, named `char1` |
-| Height | `options.height` after the fit scale |
-| Hands | Inside 0.35 m of each dive zone at full stretch |
-| Plant | Kicking foot world Z less than the group Z when facing the goal |
-| Pixels | Texture visible, not a white blow-out, not a mirror |
+| Check  | Expected                                                        |
+| ------ | --------------------------------------------------------------- |
+| Meshes | One skinned mesh, named `char1`                                 |
+| Height | `options.height` after the fit scale                            |
+| Hands  | Inside 0.35 m of each dive zone at full stretch                 |
+| Plant  | Kicking foot world Z less than the group Z when facing the goal |
+| Pixels | Texture visible, not a white blow-out, not a mirror             |
 
 ## Common mistakes
 

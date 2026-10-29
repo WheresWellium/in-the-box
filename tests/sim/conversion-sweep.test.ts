@@ -45,7 +45,7 @@ describe('conversion sweep', () => {
       const row = report.byZone[zone];
       return `${zone} ${String(row.goals)}/${String(row.kicks)} ${(row.conversion * 100).toFixed(1)}%`;
     }).join('; ');
-      expect(report.conversion, table).toBeGreaterThanOrEqual(0.65);
+    expect(report.conversion, table).toBeGreaterThanOrEqual(0.65);
     expect(report.conversion, table).toBeLessThanOrEqual(0.8);
   }, 180_000);
 });
