@@ -19,16 +19,21 @@ export function modeLabel(mode: ShootoutMode): string {
   }
 }
 
+/** One-line win condition for the title board and mode pickers. */
+export function modeGoal(): string {
+  return 'Beat the keeper. Best of five wins the shootout.';
+}
+
 export function modeDetail(mode: ShootoutMode): string {
   switch (mode) {
     case 'quick-cpu':
-      return 'Best of five against The Rookie.';
+      return 'First to three against The Rookie.';
     case 'daily':
-      return 'Same keeper for everyone today. One scored attempt.';
+      return 'One shared keeper. One scored attempt today.';
     case 'hot-seat':
-      return 'Two players, one screen. Lock the kick, then the dive.';
+      return 'Pass the device. You lock the kick; they dive.';
     case 'practice':
-      return 'Keep shooting. The score stays put.';
+      return 'Endless kicks. The scoreboard stays quiet.';
     default: {
       const never: never = mode;
       return never;

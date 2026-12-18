@@ -2,9 +2,13 @@
   color: #f4efe4;
   background: #0e1a2b;
   color-scheme: dark;
-  font-family: 'Avenir Next Condensed', 'Franklin Gothic Medium', 'Arial Narrow', sans-serif;
+  font-family: 'Barlow', 'Avenir Next Condensed', 'Franklin Gothic Medium', sans-serif;
+  --font-display: 'Oswald', 'Barlow Condensed', 'Avenir Next Condensed', sans-serif;
   --gold: #f2c14e;
   --mark: #d23a2e;
+  --ink: #0a1420;
+  --panel: rgb(12 22 36 / 88%);
+  --panel-edge: rgb(242 193 78 / 55%);
   --text-scale: 1;
 }
 
@@ -503,7 +507,23 @@ body {
   margin: 0 0 12px;
   font-size: 32px;
   line-height: 0.95;
-  letter-spacing: -0.02em;
+  letter-spacing: 0.02em;
+}
+
+#opponents h2,
+#settings h2 {
+  margin: 0 0 8px;
+  font-size: clamp(28px, 6vw, 40px);
+  line-height: 0.95;
+  letter-spacing: 0.02em;
+}
+
+#opponents p,
+#settings form > p {
+  margin: 0 0 8px;
+  font-size: 15px;
+  line-height: 1.35;
+  color: rgb(244 239 228 / 78%);
 }
 
 #lesson h3 {
@@ -547,36 +567,80 @@ body {
 #settings,
 #opponents {
   pointer-events: auto;
-  width: min(640px, calc(100vw - 24px));
+  width: min(560px, calc(100vw - 24px));
   max-height: min(92dvh, 900px);
   margin: auto;
   overflow: auto;
   border: 0;
-  background: #101c2e;
+  border-top: 3px solid var(--panel-edge);
+  background: var(--panel);
   color: #f4efe4;
-  box-shadow: 0 24px 60px rgb(0 0 0 / 45%);
+  box-shadow:
+    0 28px 64px rgb(0 0 0 / 55%),
+    inset 0 1px 0 rgb(244 239 228 / 6%);
+  backdrop-filter: blur(10px);
 }
 
-#modes {
-  padding: 28px 22px 20px;
+#modes,
+#settings,
+#opponents {
+  padding: 26px 22px max(18px, env(safe-area-inset-bottom));
 }
 
-#modes::backdrop {
-  background: #0e1a2b;
+#modes::backdrop,
+#settings::backdrop,
+#opponents::backdrop {
+  background:
+    radial-gradient(ellipse 80% 55% at 50% 42%, rgb(18 48 28 / 28%), transparent 70%),
+    rgb(6 12 22 / 58%);
+}
+
+.modes-head {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+#modes h2,
+#opponents h2,
+#settings h2,
+#lesson h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  text-transform: uppercase;
 }
 
 #modes h2 {
-  margin: 0 0 8px;
-  font-size: clamp(52px, 8vw, 84px);
-  line-height: 0.9;
-  letter-spacing: -0.04em;
+  margin: 0;
+  font-size: clamp(44px, 9vw, 72px);
+  line-height: 0.88;
+  letter-spacing: 0.02em;
 }
 
-#modes p {
-  margin: 0 0 14px;
-  font-size: 16px;
-  letter-spacing: 0.04em;
-  color: rgb(244 239 228 / 78%);
+.modes-goal {
+  margin: 0;
+  max-width: 28ch;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  color: rgb(244 239 228 / 86%);
+}
+
+.modes-more {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px solid rgb(244 239 228 / 12%);
+}
+
+.modes-more-label {
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: rgb(244 239 228 / 55%);
 }
 
 #modes button,
@@ -594,23 +658,22 @@ body {
 #modes button,
 #opponents button {
   display: grid;
-  gap: 2px;
+  gap: 3px;
   width: 100%;
-  margin-top: 8px;
-  padding: 12px 14px;
-  border: 1px solid rgb(244 239 228 / 24%);
-  background: rgb(8 16 28 / 55%);
+  margin: 0;
+  padding: 13px 14px;
+  border: 1px solid rgb(244 239 228 / 20%);
+  background: rgb(8 16 28 / 48%);
   color: #f4efe4;
   font: inherit;
   font-size: 18px;
   font-weight: 600;
   text-align: left;
   cursor: pointer;
-}
-
-#settings,
-#opponents {
-  padding: 22px 18px max(18px, env(safe-area-inset-bottom));
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease,
+    transform 120ms ease;
 }
 
 #settings form,
@@ -653,24 +716,101 @@ body {
 #modes button span {
   font-size: 14px;
   font-weight: 500;
-  letter-spacing: 0.02em;
-  color: rgb(244 239 228 / 72%);
+  letter-spacing: 0.01em;
+  color: rgb(244 239 228 / 70%);
 }
 
 #modes button:hover,
-#modes button:focus-visible {
-  border-color: #f2c14e;
+#modes button:focus-visible,
+#opponents button:hover,
+#opponents button:focus-visible {
+  border-color: var(--gold);
   outline: none;
 }
 
-#modes button[value='quick-cpu'] {
-  background: #f2c14e;
-  border-color: #f2c14e;
-  color: #1b2430;
+#modes button.mode-play {
+  margin-top: 8px;
+  padding: 16px 16px;
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
-#modes button[value='quick-cpu'] span {
-  color: rgb(27 36 48 / 72%);
+#modes button.mode-play span {
+  font-family: 'Barlow', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: rgb(10 20 32 / 72%);
+}
+
+#modes button.mode-play:hover,
+#modes button.mode-play:focus-visible {
+  background: #f6cb66;
+  border-color: #f6cb66;
+}
+
+#modes button.mode-settings {
+  display: block;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  color: rgb(244 239 228 / 62%);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+#modes button.mode-settings:hover,
+#modes button.mode-settings:focus-visible {
+  color: #f4efe4;
+  border-color: transparent;
+  outline: 2px solid rgb(244 239 228 / 35%);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #modes button.mode-play:active {
+    transform: translateY(1px);
+  }
+
+  #modes .modes-head,
+  #modes .mode-play,
+  #modes .modes-more,
+  #modes .mode-settings {
+    animation: modes-rise 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  #modes .mode-play {
+    animation-delay: 40ms;
+  }
+
+  #modes .modes-more {
+    animation-delay: 90ms;
+  }
+
+  #modes .mode-settings {
+    animation-delay: 140ms;
+  }
+}
+
+@keyframes modes-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .keybinds-list {
@@ -749,9 +889,12 @@ body {
 
 #result-title {
   margin: 0;
-  font-size: clamp(56px, 9vw, 88px);
+  font-family: var(--font-display);
+  font-size: clamp(52px, 9vw, 84px);
+  font-weight: 600;
   line-height: 0.9;
-  letter-spacing: -0.04em;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
 }
 
 #result-note {
@@ -766,14 +909,14 @@ body {
   #result,
   #modes,
   #lesson {
-    animation: screen-in 180ms ease;
+    animation: screen-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
 
 @keyframes screen-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -1096,11 +1239,70 @@ body {
   .dot[data-mark='goal'] {
     animation: none;
   }
+
+  #modes .modes-head,
+  #modes .mode-play,
+  #modes .modes-more,
+  #modes .mode-settings {
+    animation: none;
+  }
+}
+
+@media (max-height: 720px) {
+  #modes {
+    padding: 16px 16px max(12px, env(safe-area-inset-bottom));
+  }
+
+  .modes-head {
+    gap: 6px;
+  }
+
+  #modes h2 {
+    font-size: clamp(32px, 9vw, 40px);
+  }
+
+  .modes-goal {
+    font-size: 14px;
+  }
+
+  #modes form {
+    gap: 8px;
+  }
+
+  #modes button,
+  #opponents button {
+    padding: 10px 12px;
+  }
+
+  #modes button.mode-play {
+    margin-top: 2px;
+    padding: 12px 14px;
+    font-size: 18px;
+  }
+
+  .modes-more {
+    gap: 6px;
+    margin-top: 2px;
+    padding-top: 8px;
+  }
+
+  #modes button.mode-settings {
+    padding: 6px 10px;
+  }
 }
 
 @media (max-width: 720px) {
   #modes h2 {
-    font-size: 40px;
+    font-size: clamp(36px, 11vw, 44px);
+  }
+
+  .modes-goal {
+    font-size: 15px;
+    max-width: none;
+  }
+
+  #modes button.mode-play {
+    font-size: 20px;
   }
 
   #scoreboard {

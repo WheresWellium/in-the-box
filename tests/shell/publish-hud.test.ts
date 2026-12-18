@@ -4,6 +4,8 @@ import { DIVE_ZONES } from '@/core';
 import {
   bannerCopy,
   coachCopy,
+  modeDetail,
+  modeGoal,
   modeLabel,
   parseMode,
   resultCopy,
@@ -113,6 +115,9 @@ describe('shootout board', () => {
     expect(keepKeys).toContain('WASD / Arrows');
     expect(keepKeys).toContain('Click a goal square');
     expect(modeLabel('daily')).toBe('Daily penalty');
+    expect(modeGoal()).toBe('Beat the keeper. Best of five wins the shootout.');
+    expect(modeDetail('quick-cpu')).toBe('First to three against The Rookie.');
+    expect(modeDetail('practice')).toBe('Endless kicks. The scoreboard stays quiet.');
     expect(parseMode('hot-seat')).toBe('hot-seat');
     expect(parseMode('nope')).toBe('quick-cpu');
     expect(resultCopy('A').title).toBe('You win');

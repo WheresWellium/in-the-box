@@ -4,8 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0e1a2b" />
-    <meta name="description" content="Striker Rush, an arcade penalty shootout in the browser." />
+    <meta
+      name="description"
+      content="Striker Rush — beat the keeper in an arcade penalty shootout. Best of five."
+    />
     <title>Striker Rush</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=Oswald:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
     <canvas id="pitch"></canvas>
@@ -42,25 +51,30 @@
       <p id="feedback" hidden></p>
       <dialog id="modes">
         <form method="dialog">
-          <h2>Striker Rush</h2>
-          <p>Pick a way to play.</p>
-          <button type="submit" value="quick-cpu">
+          <header class="modes-head">
+            <h2>Striker Rush</h2>
+            <p class="modes-goal">Beat the keeper. Best of five wins the shootout.</p>
+          </header>
+          <button type="submit" value="quick-cpu" class="mode-play">
             Quick shootout
-            <span>Best of five against The Rookie.</span>
+            <span>First to three against The Rookie.</span>
           </button>
-          <button type="submit" value="daily">
-            Daily penalty
-            <span>Same keeper for everyone today.</span>
-          </button>
-          <button type="submit" value="hot-seat">
-            Hot-seat duel
-            <span>Lock the kick, then the other player dives.</span>
-          </button>
-          <button type="submit" value="practice">
-            Practice
-            <span>Keep shooting. The score stays put.</span>
-          </button>
-          <button id="mode-settings" type="button">Settings</button>
+          <div class="modes-more" role="group" aria-label="Other ways to play">
+            <p class="modes-more-label">Other ways to play</p>
+            <button type="submit" value="daily">
+              Daily penalty
+              <span>One shared keeper. One scored attempt today.</span>
+            </button>
+            <button type="submit" value="hot-seat">
+              Hot-seat duel
+              <span>Pass the device. You lock the kick; they dive.</span>
+            </button>
+            <button type="submit" value="practice">
+              Practice
+              <span>Endless kicks. The scoreboard stays quiet.</span>
+            </button>
+          </div>
+          <button id="mode-settings" type="button" class="mode-settings">Settings</button>
         </form>
       </dialog>
       <dialog id="settings">
@@ -106,7 +120,7 @@
       <dialog id="opponents">
         <form method="dialog">
           <h2>Who is in goal?</h2>
-          <p>They dive. In practice the score stays put.</p>
+          <p>Pick the keeper you want to beat. Practice never changes the score.</p>
           <button type="submit" value="cannon">The Cannon</button>
           <button type="submit" value="artist">The Artist</button>
           <button type="submit" value="ice">Ice Cold</button>
